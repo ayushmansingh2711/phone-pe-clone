@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "PayFlow - Mobile Payment App"
+version = "1.0.0"
+id = "artifacts/phonepe-app"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+localPort = 19981
+name = "expo"
+paths = ["/"]
+
+[services.development]
+run = "pnpm --filter @workspace/phonepe-app run dev"
+
+[services.env]
+PORT = "19981"
+BASE_PATH = "/"
+
+[services.production]
+build = ["pnpm", "--filter", "@workspace/phonepe-app", "run", "build"]
+run = ["pnpm", "--filter", "@workspace/phonepe-app", "run", "serve"]

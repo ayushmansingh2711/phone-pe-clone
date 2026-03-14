@@ -1,22 +1,36 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
-  version: 0.1.0
-  description: API specification
+  version: 1.0.0
+  description: PayFlow - Mobile Payment App API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication operations
+  - name: users
+    description: User operations
+  - name: wallet
+    description: Wallet operations
+  - name: transactions
+    description: Transaction operations
+  - name: payments
+    description: Payment operations
+  - name: bank
+    description: Bank account operations
+  - name: notifications
+    description: Notification operations
+  - name: admin
+    description: Admin operations
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +38,851 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/send-otp:
+    post:
+      operationId: sendOtp
+      tags: [auth]
+      summary: Send OTP to phone number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendOtpRequest"
+      responses:
+        "200":
+          description: OTP sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendOtpResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/verify-otp:
+    post:
+      operationId: verifyOtp
+      tags: [auth]
+      summary: Verify OTP and login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyOtpRequest"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: Invalid OTP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /users/me:
+    get:
+      operationId: getMe
+      tags: [users]
+      summary: Get current user profile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    put:
+      operationId: updateProfile
+      tags: [users]
+      summary: Update user profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/setup-pin:
+    post:
+      operationId: setupPin
+      tags: [users]
+      summary: Setup or change app PIN
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetupPinRequest"
+      responses:
+        "200":
+          description: PIN setup successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /users/verify-pin:
+    post:
+      operationId: verifyPin
+      tags: [users]
+      summary: Verify app PIN
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyPinRequest"
+      responses:
+        "200":
+          description: PIN valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          description: Invalid PIN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /users/search:
+    get:
+      operationId: searchUser
+      tags: [users]
+      summary: Search user by phone or UPI ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicUser"
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /wallet/balance:
+    get:
+      operationId: getWalletBalance
+      tags: [wallet]
+      summary: Get wallet balance
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Wallet balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletBalance"
+
+  /wallet/add-money:
+    post:
+      operationId: addMoney
+      tags: [wallet]
+      summary: Add money to wallet
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddMoneyRequest"
+      responses:
+        "200":
+          description: Money added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletBalance"
+
+  /payments/send:
+    post:
+      operationId: sendPayment
+      tags: [payments]
+      summary: Send money via UPI ID or phone
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendPaymentRequest"
+      responses:
+        "200":
+          description: Payment result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResult"
+        "400":
+          description: Payment failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /payments/request:
+    post:
+      operationId: requestPayment
+      tags: [payments]
+      summary: Request money from another user
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestPaymentBody"
+      responses:
+        "200":
+          description: Payment request sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentRequest"
+
+  /payments/request/{requestId}/respond:
+    post:
+      operationId: respondToPaymentRequest
+      tags: [payments]
+      summary: Accept or reject a payment request
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RespondToRequestBody"
+      responses:
+        "200":
+          description: Request responded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResult"
+
+  /payments/requests:
+    get:
+      operationId: getPaymentRequests
+      tags: [payments]
+      summary: Get pending payment requests
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Payment requests list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentRequest"
+
+  /transactions:
+    get:
+      operationId: getTransactions
+      tags: [transactions]
+      summary: Get transaction history
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [sent, received, all]
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Transaction list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionList"
+
+  /transactions/{id}:
+    get:
+      operationId: getTransaction
+      tags: [transactions]
+      summary: Get transaction details
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Transaction details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+
+  /bank/accounts:
+    get:
+      operationId: getBankAccounts
+      tags: [bank]
+      summary: Get linked bank accounts
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Bank accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BankAccount"
+    post:
+      operationId: addBankAccount
+      tags: [bank]
+      summary: Add a bank account
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddBankAccountRequest"
+      responses:
+        "200":
+          description: Bank account added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankAccount"
+
+  /bank/accounts/{id}:
+    delete:
+      operationId: removeBankAccount
+      tags: [bank]
+      summary: Remove a bank account
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Account removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /notifications:
+    get:
+      operationId: getNotifications
+      tags: [notifications]
+      summary: Get notifications
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+
+  /notifications/{id}/read:
+    post:
+      operationId: markNotificationRead
+      tags: [notifications]
+      summary: Mark notification as read
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Notification marked read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /admin/users:
+    get:
+      operationId: adminGetUsers
+      tags: [admin]
+      summary: Get all users (admin only)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: All users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+
+  /admin/transactions:
+    get:
+      operationId: adminGetTransactions
+      tags: [admin]
+      summary: Get all transactions (admin only)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: All transactions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionList"
+
+  /admin/stats:
+    get:
+      operationId: adminGetStats
+      tags: [admin]
+      summary: Get platform statistics (admin only)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Platform stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStats"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   schemas:
     HealthStatus:
       type: object
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+      required: [error, message]
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required: [success, message]
+
+    SendOtpRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+      required: [phone]
+
+    SendOtpResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        otp:
+          type: string
+          description: For demo purposes only - would not be returned in production
+      required: [success, message]
+
+    VerifyOtpRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+        otp:
+          type: string
+      required: [phone, otp]
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+        isNewUser:
+          type: boolean
+      required: [token, user, isNewUser]
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        phone:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        upiId:
+          type: string
+        avatarUrl:
+          type: string
+        isProfileComplete:
+          type: boolean
+        isAdmin:
+          type: boolean
+        hasPin:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, phone, upiId, isProfileComplete, isAdmin, hasPin, createdAt]
+
+    PublicUser:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+        upiId:
+          type: string
+        avatarUrl:
+          type: string
+      required: [id, phone, upiId]
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        avatarUrl:
+          type: string
+
+    SetupPinRequest:
+      type: object
+      properties:
+        pin:
+          type: string
+      required: [pin]
+
+    VerifyPinRequest:
+      type: object
+      properties:
+        pin:
+          type: string
+      required: [pin]
+
+    WalletBalance:
+      type: object
+      properties:
+        balance:
+          type: number
+        currency:
+          type: string
+        lastUpdated:
+          type: string
+          format: date-time
+      required: [balance, currency, lastUpdated]
+
+    AddMoneyRequest:
+      type: object
+      properties:
+        amount:
+          type: number
+        bankAccountId:
+          type: string
+      required: [amount]
+
+    SendPaymentRequest:
+      type: object
+      properties:
+        recipientUpiId:
+          type: string
+        recipientPhone:
+          type: string
+        amount:
+          type: number
+        note:
+          type: string
+        paymentSource:
+          type: string
+          enum: [wallet, bank]
+      required: [amount]
+
+    PaymentResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        transactionId:
+          type: string
+        status:
+          type: string
+          enum: [success, failed, pending]
+        amount:
+          type: number
+        recipientName:
+          type: string
+        note:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        message:
+          type: string
+      required: [success, status, amount, timestamp]
+
+    RequestPaymentBody:
+      type: object
+      properties:
+        fromUpiId:
+          type: string
+        fromPhone:
+          type: string
+        amount:
+          type: number
+        note:
+          type: string
+      required: [amount]
+
+    RespondToRequestBody:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [accept, reject]
+      required: [action]
+
+    PaymentRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        fromUser:
+          $ref: "#/components/schemas/PublicUser"
+        toUser:
+          $ref: "#/components/schemas/PublicUser"
+        amount:
+          type: number
+        note:
+          type: string
+        status:
+          type: string
+          enum: [pending, accepted, rejected, expired]
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, fromUser, toUser, amount, status, createdAt]
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [sent, received, wallet_credit, wallet_debit]
+        amount:
+          type: number
+        status:
+          type: string
+          enum: [success, failed, pending]
+        note:
+          type: string
+        senderName:
+          type: string
+        senderPhone:
+          type: string
+        senderUpiId:
+          type: string
+        recipientName:
+          type: string
+        recipientPhone:
+          type: string
+        recipientUpiId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, type, amount, status, createdAt]
+
+    TransactionList:
+      type: object
+      properties:
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaction"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required: [transactions, total, page, limit]
+
+    BankAccount:
+      type: object
+      properties:
+        id:
+          type: string
+        bankName:
+          type: string
+        accountNumber:
+          type: string
+        ifscCode:
+          type: string
+        accountHolderName:
+          type: string
+        isDefault:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, bankName, accountNumber, ifscCode, accountHolderName, isDefault, createdAt]
+
+    AddBankAccountRequest:
+      type: object
+      properties:
+        bankName:
+          type: string
+        accountNumber:
+          type: string
+        ifscCode:
+          type: string
+        accountHolderName:
+          type: string
+      required: [bankName, accountNumber, ifscCode, accountHolderName]
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [payment_received, payment_sent, payment_failed, payment_request, request_accepted, request_rejected, wallet_credit]
+        title:
+          type: string
+        body:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+        isRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, type, title, body, isRead, createdAt]
+
+    AdminStats:
+      type: object
+      properties:
+        totalUsers:
+          type: integer
+        totalTransactions:
+          type: integer
+        totalVolume:
+          type: number
+        activeUsers:
+          type: integer
+      required: [totalUsers, totalTransactions, totalVolume, activeUsers]

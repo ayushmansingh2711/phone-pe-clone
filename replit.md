@@ -91,6 +91,27 @@ Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used b
 
 Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
 
+### `artifacts/phonepe-app` (`@workspace/phonepe-app`)
+
+Expo React Native mobile payment app (similar to PhonePe / UPI apps).
+
+- Framework: Expo SDK 53 with file-based routing (expo-router)
+- State: Redux Toolkit (auth, wallet, transactions, notifications slices)
+- UI: Custom fintech design — Purple (#5C2D91) primary, Teal (#00C9A7) accent
+- Auth: Phone OTP → verify → profile setup → PIN setup → biometric lock
+- Key screens: Home Dashboard, Send Money, Request Money, Add Money, QR Code, Transactions, Wallet, Profile, Notifications, Bank Accounts, Transaction Detail, Payment Result
+- API client: `lib/api.ts` — Bearer token auth stored in AsyncStorage
+- Context: `AuthContext` manages session, wallet refresh, navigation
+- Components: `TransactionItem`, `ErrorBoundary`
+
+Features:
+- Mock UPI payment system (5% simulated failure rate)
+- Wallet balance starting at ₹1000 for new users
+- QR code generation for receiving payments
+- Bank account management
+- PIN-based app lock with biometric fallback
+- Push notification display
+
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
