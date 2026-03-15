@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
   View, Text, StyleSheet, TextInput, TouchableOpacity,
-  ActivityIndicator, Alert, ScrollView
+  ActivityIndicator, Alert, ScrollView, Platform,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,7 +25,6 @@ export default function SetupProfileScreen() {
       Alert.alert("Required", "Please enter your name");
       return;
     }
-
     setIsLoading(true);
     try {
       await api.users.updateProfile({ name: name.trim(), email: email.trim() });
@@ -38,15 +37,23 @@ export default function SetupProfileScreen() {
     }
   };
 
+  const initials = name
+    ? name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2)
+    : "?";
+
   return (
     <View style={[styles.container, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 }]}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <View style={styles.avatarArea}>
           <View style={styles.avatar}>
-            <Ionicons name="person" size={48} color={Colors.primary} />
+            {name ? (
+              <Text style={styles.avatarText}>{initials}</Text>
+            ) : (
+              <Ionicons name="person" size={40} color={Colors.primaryLight} />
+            )}
           </View>
           <Text style={styles.title}>Set up your profile</Text>
-          <Text style={styles.subtitle}>Let others know who you are</Text>
+          <Text style={styles.subtitle}>Let others know who you are on Phone Pay</Text>
         </View>
 
         <View style={styles.form}>
@@ -59,6 +66,7 @@ export default function SetupProfileScreen() {
               value={name}
               onChangeText={setName}
               autoCapitalize="words"
+              autoFocus
             />
           </View>
 
@@ -75,23 +83,27 @@ export default function SetupProfileScreen() {
             />
           </View>
 
-          <View style={styles.upiCard}>
-            <Ionicons name="card-outline" size={20} color={Colors.primary} />
-            <View style={styles.upiInfo}>
-              <Text style={styles.upiLabel}>Your UPI ID</Text>
-              <Text style={styles.upiValue}>{user?.upiId}</Text>
+          {user?.upiId && (
+            <View style={styles.upiCard}>
+              <View style={styles.upiIconBg}>
+                <Ionicons name="card-outline" size={20} color={Colors.primaryLight} />
+              </View>
+              <View style={styles.upiInfo}>
+                <Text style={styles.upiLabel}>Your UPI ID</Text>
+                <Text style={styles.upiValue}>{user.upiId}</Text>
+              </View>
             </View>
-          </View>
+          )}
 
           <TouchableOpacity
-            style={[styles.button, isLoading && styles.buttonDisabled]}
+            style={[styles.button, (!name.trim() || isLoading) && styles.buttonDisabled]}
             onPress={handleSave}
-            disabled={isLoading}
+            disabled={!name.trim() || isLoading}
           >
             {isLoading ? (
               <ActivityIndicator color="white" />
             ) : (
-              <Text style={styles.buttonText}>Continue</Text>
+              <Text style={styles.buttonText}>Continue →</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -101,37 +113,46 @@ export default function SetupProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "white", paddingHorizontal: 24 },
-  avatarArea: { alignItems: "center", marginBottom: 40 },
+  container: { flex: 1, backgroundColor: Colors.background, paddingHorizontal: 24 },
+  scroll: { flexGrow: 1 },
+  avatarArea: { alignItems: "center", marginBottom: 40, marginTop: 20 },
   avatar: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: `${Colors.primary}15`,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
+    width: 96, height: 96, borderRadius: 48,
+    backgroundColor: Colors.iconBg,
+    alignItems: "center", justifyContent: "center",
+    marginBottom: 20, borderWidth: 2, borderColor: Colors.primary,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
   },
-  title: { fontSize: 26, fontFamily: "Inter_700Bold", color: Colors.text, marginBottom: 8 },
-  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  avatarText: { fontSize: 36, fontFamily: "Inter_700Bold", color: "white" },
+  title: { fontSize: 26, fontFamily: "Inter_700Bold", color: "white", marginBottom: 8, textAlign: "center" },
+  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
   form: { gap: 20 },
   field: { gap: 8 },
-  label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
+  label: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.8 },
   input: {
     borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14,
-    padding: 16, fontSize: 16, fontFamily: "Inter_400Regular", color: Colors.text,
+    padding: 16, fontSize: 16, fontFamily: "Inter_400Regular",
+    color: "white", backgroundColor: Colors.backgroundCard,
   },
   upiCard: {
-    flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: `${Colors.primary}08`, borderRadius: 14, padding: 16,
+    flexDirection: "row", alignItems: "center", gap: 14,
+    backgroundColor: Colors.backgroundCard, borderRadius: 16, padding: 16,
+    borderWidth: 1, borderColor: Colors.border,
+  },
+  upiIconBg: {
+    width: 44, height: 44, borderRadius: 12,
+    backgroundColor: Colors.iconBg, alignItems: "center", justifyContent: "center",
   },
   upiInfo: { flex: 1 },
-  upiLabel: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginBottom: 4 },
-  upiValue: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primary },
+  upiLabel: { fontSize: 11, fontFamily: "Inter_500Medium", color: Colors.textSecondary, marginBottom: 4 },
+  upiValue: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.primaryLight },
   button: {
     backgroundColor: Colors.primary, borderRadius: 14,
-    padding: 18, alignItems: "center", marginTop: 10,
+    padding: 18, alignItems: "center", marginTop: 8,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4, shadowRadius: 8, elevation: 6,
   },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: "white", fontSize: 17, fontFamily: "Inter_600SemiBold" },
+  buttonDisabled: { opacity: 0.4 },
+  buttonText: { color: "white", fontSize: 17, fontFamily: "Inter_700Bold" },
 });

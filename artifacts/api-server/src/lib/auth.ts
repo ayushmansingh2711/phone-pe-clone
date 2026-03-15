@@ -15,7 +15,7 @@ export function generateToken(): string {
 }
 
 export function generateUpiId(phone: string): string {
-  return `${phone}@payflow`;
+  return `${phone}@phonepay`;
 }
 
 export async function getUserFromToken(token: string) {

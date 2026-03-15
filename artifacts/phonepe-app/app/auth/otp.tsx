@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
   View, Text, StyleSheet, TextInput, TouchableOpacity,
-  ActivityIndicator, Alert,
+  ActivityIndicator, Alert, Platform,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,11 +14,11 @@ export default function OtpScreen() {
   const insets = useSafeAreaInsets();
   const { phone, otp: demoOtp } = useLocalSearchParams<{ phone: string; otp?: string }>();
   const { signIn } = useAuth();
+  const [otp, setOtp] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [timer, setTimer] = useState(30);
   const [canResend, setCanResend] = useState(false);
-  const [digits, setDigits] = useState(["", "", "", "", "", ""]);
-  const inputRefs = useRef<(TextInput | null)[]>([]);
+  const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -27,31 +27,12 @@ export default function OtpScreen() {
         return t - 1;
       });
     }, 1000);
+    setTimeout(() => inputRef.current?.focus(), 300);
     return () => clearInterval(interval);
   }, []);
 
-  const updateDigit = (index: number, value: string) => {
-    const newDigits = [...digits];
-    if (value.length > 1) {
-      const pasted = value.replace(/\D/g, "").slice(0, 6);
-      const newArr = [...pasted.split(""), ...Array(6).fill("")].slice(0, 6);
-      setDigits(newArr);
-      inputRefs.current[Math.min(pasted.length, 5)]?.focus();
-      return;
-    }
-    newDigits[index] = value;
-    setDigits(newDigits);
-    if (value && index < 5) inputRefs.current[index + 1]?.focus();
-  };
-
-  const handleKeyPress = (index: number, key: string) => {
-    if (key === "Backspace" && !digits[index] && index > 0) {
-      inputRefs.current[index - 1]?.focus();
-    }
-  };
-
-  const handleVerify = async () => {
-    const otpCode = digits.join("");
+  const handleVerify = async (code?: string) => {
+    const otpCode = code || otp;
     if (otpCode.length !== 6) {
       Alert.alert("Invalid OTP", "Please enter all 6 digits");
       return;
@@ -60,7 +41,6 @@ export default function OtpScreen() {
     try {
       const result = await api.auth.verifyOtp(phone, otpCode);
       await signIn(result.token, result.user);
-
       if (result.isNewUser || !result.user.isProfileComplete) {
         router.replace("/auth/setup-profile");
       } else if (!result.user.hasPin) {
@@ -70,11 +50,17 @@ export default function OtpScreen() {
       }
     } catch (error: any) {
       Alert.alert("Invalid OTP", error.message || "Please check and try again");
-      setDigits(["", "", "", "", "", ""]);
-      inputRefs.current[0]?.focus();
+      setOtp("");
+      inputRef.current?.focus();
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleChange = (val: string) => {
+    const clean = val.replace(/\D/g, "").slice(0, 6);
+    setOtp(clean);
+    if (clean.length === 6) handleVerify(clean);
   };
 
   const handleResend = async () => {
@@ -82,9 +68,16 @@ export default function OtpScreen() {
       const result = await api.auth.sendOtp(phone);
       setTimer(30);
       setCanResend(false);
-      Alert.alert("OTP Sent", `New OTP: ${result.otp}`);
+      Alert.alert("OTP Sent", `Your new OTP is: ${result.otp}`);
     } catch {
       Alert.alert("Error", "Failed to resend OTP");
+    }
+  };
+
+  const fillDemoOtp = () => {
+    if (demoOtp) {
+      setOtp(demoOtp);
+      handleVerify(demoOtp);
     }
   };
 
@@ -105,33 +98,43 @@ export default function OtpScreen() {
       </Text>
 
       {demoOtp && (
-        <View style={styles.demoOtpBanner}>
-          <Ionicons name="information-circle" size={16} color={Colors.primaryLight} />
-          <Text style={styles.demoOtpText}>Demo OTP: {demoOtp}</Text>
-        </View>
+        <TouchableOpacity style={styles.demoOtpBanner} onPress={fillDemoOtp} activeOpacity={0.8}>
+          <Ionicons name="information-circle" size={18} color={Colors.primaryLight} />
+          <Text style={styles.demoOtpText}>Demo OTP: <Text style={styles.demoOtpCode}>{demoOtp}</Text></Text>
+          <View style={styles.tapBtn}>
+            <Text style={styles.tapBtnText}>Tap to fill</Text>
+          </View>
+        </TouchableOpacity>
       )}
 
-      <View style={styles.otpRow}>
-        {digits.map((d, i) => (
-          <TextInput
-            key={i}
-            ref={(r) => { inputRefs.current[i] = r; }}
-            style={[styles.otpBox, d ? styles.otpBoxFilled : {}]}
-            value={d}
-            onChangeText={(v) => updateDigit(i, v)}
-            onKeyPress={({ nativeEvent }) => handleKeyPress(i, nativeEvent.key)}
-            keyboardType="number-pad"
-            maxLength={6}
-            autoFocus={i === 0}
-            selectTextOnFocus
-          />
-        ))}
+      {/* Single hidden input with visual 6-box display */}
+      <View style={styles.otpContainer}>
+        <TextInput
+          ref={inputRef}
+          style={styles.hiddenInput}
+          value={otp}
+          onChangeText={handleChange}
+          keyboardType="number-pad"
+          maxLength={6}
+          autoFocus={Platform.OS !== "web"}
+          caretHidden
+          textContentType="oneTimeCode"
+          importantForAutofill="yes"
+          autoComplete="sms-otp"
+        />
+        <View style={styles.otpBoxRow} pointerEvents="none">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <View key={i} style={[styles.otpBox, otp.length === i && styles.otpBoxActive, otp[i] ? styles.otpBoxFilled : {}]}>
+              <Text style={styles.otpDigit}>{otp[i] || ""}</Text>
+            </View>
+          ))}
+        </View>
       </View>
 
       <TouchableOpacity
-        style={[styles.button, (isLoading || digits.join("").length !== 6) && styles.buttonDisabled]}
-        onPress={handleVerify}
-        disabled={isLoading || digits.join("").length !== 6}
+        style={[styles.button, (isLoading || otp.length !== 6) && styles.buttonDisabled]}
+        onPress={() => handleVerify()}
+        disabled={isLoading || otp.length !== 6}
       >
         {isLoading ? (
           <ActivityIndicator color="white" />
@@ -146,9 +149,15 @@ export default function OtpScreen() {
             <Text style={styles.resendLink}>Resend OTP</Text>
           </TouchableOpacity>
         ) : (
-          <Text style={styles.timerText}>Resend in {timer}s</Text>
+          <Text style={styles.timerText}>Resend OTP in {timer}s</Text>
         )}
       </View>
+
+      {Platform.OS === "web" && (
+        <Text style={styles.webHint}>
+          Click on the boxes above and type your 6-digit OTP
+        </Text>
+      )}
     </View>
   );
 }
@@ -167,23 +176,52 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary, lineHeight: 22, marginBottom: 24,
   },
   phone: { fontFamily: "Inter_600SemiBold", color: "white" },
+
   demoOtpBanner: {
     flexDirection: "row", alignItems: "center",
-    backgroundColor: Colors.backgroundCard, borderRadius: 12,
-    padding: 12, marginBottom: 28, gap: 8,
-    borderWidth: 1, borderColor: Colors.border,
+    backgroundColor: Colors.backgroundCard, borderRadius: 14,
+    padding: 14, marginBottom: 28, gap: 10,
+    borderWidth: 1.5, borderColor: Colors.primary,
   },
-  demoOtpText: { fontFamily: "Inter_600SemiBold", color: Colors.primaryLight, fontSize: 14 },
-  otpRow: {
-    flexDirection: "row", gap: 10, marginBottom: 32, justifyContent: "space-between",
+  demoOtpText: { fontFamily: "Inter_500Medium", color: Colors.textSecondary, fontSize: 14, flex: 1 },
+  demoOtpCode: { fontFamily: "Inter_700Bold", color: Colors.primaryLight, fontSize: 18, letterSpacing: 2 },
+  tapBtn: {
+    backgroundColor: Colors.primary, borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 5,
+  },
+  tapBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "white" },
+
+  otpContainer: {
+    position: "relative", marginBottom: 28,
+    height: 64,
+  },
+  hiddenInput: {
+    position: "absolute",
+    width: "100%",
+    height: "100%",
+    opacity: 0.01,
+    zIndex: 10,
+    fontSize: 1,
+    color: "transparent",
+  },
+  otpBoxRow: {
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "space-between",
   },
   otpBox: {
-    flex: 1, height: 58, borderWidth: 1.5, borderColor: Colors.border,
-    borderRadius: 14, textAlign: "center", fontSize: 22,
-    fontFamily: "Inter_700Bold", color: "white",
+    flex: 1,
+    height: 64,
+    borderWidth: 1.5, borderColor: Colors.border,
+    borderRadius: 14, alignItems: "center", justifyContent: "center",
     backgroundColor: Colors.backgroundCard,
   },
+  otpBoxActive: { borderColor: Colors.primary, borderWidth: 2 },
   otpBoxFilled: { borderColor: Colors.primary, backgroundColor: Colors.iconBg },
+  otpDigit: {
+    fontSize: 24, fontFamily: "Inter_700Bold", color: "white",
+  },
+
   button: {
     backgroundColor: Colors.primary, borderRadius: 14,
     padding: 18, alignItems: "center", marginBottom: 20,
@@ -192,7 +230,13 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.4 },
   buttonText: { color: "white", fontSize: 17, fontFamily: "Inter_700Bold" },
-  resendRow: { alignItems: "center" },
+
+  resendRow: { alignItems: "center", marginBottom: 16 },
   resendLink: { color: Colors.primaryLight, fontFamily: "Inter_600SemiBold", fontSize: 15 },
   timerText: { color: Colors.textSecondary, fontFamily: "Inter_400Regular", fontSize: 14 },
+
+  webHint: {
+    textAlign: "center", fontSize: 12, fontFamily: "Inter_400Regular",
+    color: Colors.textTertiary, marginTop: 8,
+  },
 });
