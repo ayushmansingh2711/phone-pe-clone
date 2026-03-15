@@ -30,10 +30,9 @@ function getTypeConfig(type: Transaction["type"]) {
 
 interface Props {
   transaction: Transaction;
-  showDetail?: boolean;
 }
 
-export default function TransactionItem({ transaction, showDetail }: Props) {
+export default function TransactionItem({ transaction }: Props) {
   const config = getTypeConfig(transaction.type);
   const isSent = transaction.type === "sent" || transaction.type === "wallet_debit";
   const counterparty = isSent
@@ -46,7 +45,7 @@ export default function TransactionItem({ transaction, showDetail }: Props) {
       onPress={() => router.push({ pathname: "/transaction-detail", params: { id: transaction.id } })}
       activeOpacity={0.7}
     >
-      <View style={[styles.iconBg, { backgroundColor: `${config.color}15` }]}>
+      <View style={[styles.iconBg, { backgroundColor: `${config.color}18` }]}>
         <Ionicons name={config.icon} size={24} color={config.color} />
       </View>
 
@@ -77,25 +76,23 @@ export default function TransactionItem({ transaction, showDetail }: Props) {
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row", alignItems: "center", gap: 14,
-    backgroundColor: "white", borderRadius: 16, padding: 16,
-    shadowColor: "#000", shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05, shadowRadius: 6, elevation: 2,
+    backgroundColor: Colors.backgroundCard, borderRadius: 16, padding: 16,
   },
   iconBg: {
     width: 48, height: 48, borderRadius: 14,
     alignItems: "center", justifyContent: "center",
   },
   info: { flex: 1, gap: 3 },
-  counterparty: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.text },
+  counterparty: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "white" },
   meta: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   note: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
   amountSection: { alignItems: "flex-end", gap: 4 },
   amount: { fontSize: 16, fontFamily: "Inter_700Bold" },
   statusBadge: {
-    backgroundColor: `${Colors.success}15`,
+    backgroundColor: `${Colors.success}20`,
     borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2,
   },
-  failedBadge: { backgroundColor: `${Colors.error}15` },
+  failedBadge: { backgroundColor: `${Colors.error}20` },
   statusText: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.success, textTransform: "capitalize" },
   failedText: { color: Colors.error },
 });

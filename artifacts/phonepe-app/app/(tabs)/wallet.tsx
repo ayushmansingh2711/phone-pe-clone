@@ -5,7 +5,6 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
@@ -17,14 +16,13 @@ import TransactionItem from "@/components/TransactionItem";
 export default function WalletScreen() {
   const insets = useSafeAreaInsets();
   const { refreshBalance } = useAuth();
-  const { balance, currency } = useSelector((state: RootState) => state.wallet);
+  const { balance } = useSelector((state: RootState) => state.wallet);
   const { user } = useSelector((state: RootState) => state.auth);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
-
-  const topInset = Platform.OS === "web" ? 67 : insets.top;
+  const topInset = Platform.OS === "web" ? 0 : insets.top;
 
   const loadData = async () => {
     try {
@@ -52,43 +50,47 @@ export default function WalletScreen() {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 118 : 100 }}
+      contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 80 : 90 }}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
     >
-      <View style={[styles.headerArea, { paddingTop: topInset + 8 }]}>
-        <Text style={styles.screenTitle}>Wallet</Text>
+      <View style={[styles.headerArea, { paddingTop: topInset + 12 }]}>
+        <Text style={styles.screenTitle}>Phone Pay Wallet</Text>
       </View>
 
-      <LinearGradient
-        colors={[Colors.walletGradientStart, Colors.walletGradientEnd]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.balanceCard}
-      >
-        <View style={styles.cardTop}>
-          <View style={styles.cardDots}>
-            {[...Array(3)].map((_, i) => (
-              <View key={i} style={[styles.cardDot, i === 2 && styles.cardDotLight]} />
-            ))}
+      <View style={styles.balanceCard}>
+        <View style={styles.balanceTop}>
+          <View style={styles.walletIcon}>
+            <Ionicons name="wallet" size={28} color="white" />
           </View>
-          <Ionicons name="flash" size={20} color="rgba(255,255,255,0.7)" />
+          <View style={{ flex: 1, marginLeft: 16 }}>
+            <Text style={styles.balanceLabel}>Available Balance</Text>
+            <Text style={styles.balanceAmount}>
+              ₹{balance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+            </Text>
+          </View>
         </View>
-
-        <Text style={styles.balanceLabel}>Available Balance</Text>
-        <Text style={styles.balanceAmount}>
-          ₹{balance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-        </Text>
-        <Text style={styles.upiId}>{user?.upiId}</Text>
-
-        <TouchableOpacity
-          style={styles.addMoneyBtn}
-          onPress={() => router.push("/add-money")}
-        >
-          <Ionicons name="add" size={18} color={Colors.primary} />
-          <Text style={styles.addMoneyText}>Add Money</Text>
-        </TouchableOpacity>
-      </LinearGradient>
+        <View style={styles.upiRow}>
+          <Ionicons name="qr-code-outline" size={14} color={Colors.textSecondary} />
+          <Text style={styles.upiId}>{user?.upiId}</Text>
+        </View>
+        <View style={styles.walletActions}>
+          <TouchableOpacity
+            style={styles.walletActionBtn}
+            onPress={() => router.push("/add-money")}
+          >
+            <Ionicons name="add-circle-outline" size={20} color="white" />
+            <Text style={styles.walletActionText}>Add Money</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.walletActionBtn}
+            onPress={() => router.push("/send-money")}
+          >
+            <Ionicons name="send-outline" size={20} color="white" />
+            <Text style={styles.walletActionText}>Send</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -106,7 +108,7 @@ export default function WalletScreen() {
             onPress={() => router.push("/bank-accounts")}
           >
             <View style={styles.addBankIcon}>
-              <Ionicons name="business-outline" size={22} color={Colors.primary} />
+              <Ionicons name="business-outline" size={22} color={Colors.primaryLight} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.addBankTitle}>Add Bank Account</Text>
@@ -118,7 +120,7 @@ export default function WalletScreen() {
           bankAccounts.map((bank) => (
             <View key={bank.id} style={styles.bankCard}>
               <View style={styles.bankIcon}>
-                <Ionicons name="business" size={22} color={Colors.primary} />
+                <Ionicons name="business" size={22} color={Colors.primaryLight} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.bankName}>{bank.bankName}</Text>
@@ -150,51 +152,56 @@ export default function WalletScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  headerArea: { paddingHorizontal: 20, paddingBottom: 12 },
-  screenTitle: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.text },
+  headerArea: { paddingHorizontal: 16, paddingBottom: 12 },
+  screenTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "white" },
   balanceCard: {
-    marginHorizontal: 16, borderRadius: 24, padding: 24, marginBottom: 24,
+    marginHorizontal: 16, borderRadius: 20,
+    padding: 20, marginBottom: 20,
+    backgroundColor: Colors.primary,
     shadowColor: Colors.primary, shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3, shadowRadius: 20, elevation: 10,
+    shadowOpacity: 0.4, shadowRadius: 16, elevation: 8,
   },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", marginBottom: 20 },
-  cardDots: { flexDirection: "row", gap: 6 },
-  cardDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: "rgba(255,255,255,0.4)" },
-  cardDotLight: { backgroundColor: "rgba(255,255,255,0.9)" },
-  balanceLabel: { fontSize: 13, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.75)", marginBottom: 6 },
-  balanceAmount: { fontSize: 36, fontFamily: "Inter_700Bold", color: "white", letterSpacing: -0.5, marginBottom: 4 },
-  upiId: { fontSize: 13, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.65)", marginBottom: 20 },
-  addMoneyBtn: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: "white", borderRadius: 30,
-    paddingHorizontal: 16, paddingVertical: 10, alignSelf: "flex-start",
+  balanceTop: { flexDirection: "row", alignItems: "center", marginBottom: 16 },
+  walletIcon: {
+    width: 52, height: 52, borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center", justifyContent: "center",
   },
-  addMoneyText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  section: { paddingHorizontal: 16, marginBottom: 24 },
+  balanceLabel: { fontSize: 13, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)", marginBottom: 4 },
+  balanceAmount: { fontSize: 32, fontFamily: "Inter_700Bold", color: "white", letterSpacing: -0.5 },
+  upiRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 16 },
+  upiId: { fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.75)" },
+  walletActions: { flexDirection: "row", gap: 12 },
+  walletActionBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 12, paddingVertical: 10,
+  },
+  walletActionText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "white" },
+  section: { paddingHorizontal: 16, marginBottom: 20 },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
-  sectionTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.text },
-  seeAll: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.primary },
+  sectionTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: "white" },
+  seeAll: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.primaryLight },
   addBankBtn: {
     flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: "white", borderRadius: 16, padding: 16,
+    backgroundColor: Colors.backgroundCard, borderRadius: 14, padding: 16,
     borderWidth: 1.5, borderColor: Colors.border, borderStyle: "dashed",
   },
   addBankIcon: {
     width: 44, height: 44, borderRadius: 12,
-    backgroundColor: `${Colors.primary}10`, alignItems: "center", justifyContent: "center",
+    backgroundColor: Colors.iconBg, alignItems: "center", justifyContent: "center",
   },
-  addBankTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.text },
+  addBankTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "white" },
   addBankSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   bankCard: {
     flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: "white", borderRadius: 16, padding: 16,
+    backgroundColor: Colors.backgroundCard, borderRadius: 14, padding: 16, marginBottom: 8,
   },
   bankIcon: {
     width: 44, height: 44, borderRadius: 12,
-    backgroundColor: `${Colors.primary}10`, alignItems: "center", justifyContent: "center",
+    backgroundColor: Colors.iconBg, alignItems: "center", justifyContent: "center",
   },
-  bankName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.text },
+  bankName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "white" },
   bankAccount: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  defaultBadge: { backgroundColor: `${Colors.success}15`, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  defaultBadge: { backgroundColor: `${Colors.success}20`, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   defaultText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.success },
 });

@@ -12,7 +12,6 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/colors";
 import { api } from "@/lib/api";
@@ -35,51 +34,44 @@ export default function LoginScreen() {
     try {
       const result = await api.auth.sendOtp(cleanPhone);
       await AsyncStorage.setItem("otp_phone", cleanPhone);
-      if (result.otp) {
-        await AsyncStorage.setItem("demo_otp", result.otp);
-      }
       router.push({
         pathname: "/auth/otp",
         params: { phone: cleanPhone, otp: result.otp },
       });
     } catch (error: any) {
-      Alert.alert("Error", error.message || "Failed to send OTP");
+      Alert.alert("Error", error.message || "Failed to send OTP. Please try again.");
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <LinearGradient
-      colors={[Colors.gradientStart, Colors.gradientEnd]}
-      style={[styles.container, { paddingTop: insets.top }]}
-    >
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.keyboardView}
       >
         <View style={styles.logoSection}>
           <View style={styles.logoCircle}>
-            <Ionicons name="flash" size={40} color="white" />
+            <Text style={styles.logoText}>Pe</Text>
           </View>
-          <Text style={styles.appName}>PayFlow</Text>
-          <Text style={styles.tagline}>Fast. Simple. Secure.</Text>
+          <Text style={styles.appName}>Phone Pay</Text>
+          <Text style={styles.tagline}>India's Payment App</Text>
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.title}>Enter your phone number</Text>
-          <Text style={styles.subtitle}>
-            We'll send you a verification code to confirm your identity
-          </Text>
+        <View style={styles.formCard}>
+          <Text style={styles.title}>Login / Sign Up</Text>
+          <Text style={styles.subtitle}>Enter your mobile number to continue</Text>
 
           <View style={styles.inputWrapper}>
             <View style={styles.countryCode}>
+              <Text style={styles.countryFlag}>🇮🇳</Text>
               <Text style={styles.countryCodeText}>+91</Text>
             </View>
             <TextInput
               ref={inputRef}
               style={styles.input}
-              placeholder="Phone number"
+              placeholder="Enter mobile number"
               placeholderTextColor={Colors.textTertiary}
               keyboardType="phone-pad"
               maxLength={10}
@@ -90,117 +82,89 @@ export default function LoginScreen() {
           </View>
 
           <TouchableOpacity
-            style={[styles.button, isLoading && styles.buttonDisabled]}
+            style={[
+              styles.button,
+              (isLoading || phone.replace(/\D/g, "").length !== 10) && styles.buttonDisabled,
+            ]}
             onPress={handleSendOtp}
             disabled={isLoading || phone.replace(/\D/g, "").length !== 10}
           >
             {isLoading ? (
               <ActivityIndicator color="white" />
             ) : (
-              <Text style={styles.buttonText}>Send OTP</Text>
+              <Text style={styles.buttonText}>Proceed Securely →</Text>
             )}
           </TouchableOpacity>
 
           <Text style={styles.terms}>
-            By continuing, you agree to our Terms of Service and Privacy Policy
+            By continuing, you agree to our{" "}
+            <Text style={styles.termsLink}>Terms of Service</Text> &{" "}
+            <Text style={styles.termsLink}>Privacy Policy</Text>
           </Text>
         </View>
+
+        <View style={styles.footer}>
+          <Ionicons name="shield-checkmark" size={14} color={Colors.success} />
+          <Text style={styles.footerText}>Secured by NPCI & RBI regulated</Text>
+        </View>
       </KeyboardAvoidingView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  keyboardView: { flex: 1, justifyContent: "space-between" },
-  logoSection: { alignItems: "center", paddingTop: 60, paddingBottom: 40 },
+  container: { flex: 1, backgroundColor: Colors.background },
+  keyboardView: { flex: 1 },
+  logoSection: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 20 },
   logoCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
+    width: 80, height: 80, borderRadius: 24,
+    backgroundColor: Colors.primary,
+    alignItems: "center", justifyContent: "center", marginBottom: 16,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.5, shadowRadius: 16, elevation: 12,
   },
-  appName: {
-    fontSize: 36,
-    fontFamily: "Inter_700Bold",
-    color: "white",
-    letterSpacing: -0.5,
+  logoText: { fontSize: 32, fontFamily: "Inter_700Bold", color: "white" },
+  appName: { fontSize: 32, fontFamily: "Inter_700Bold", color: "white", marginBottom: 6 },
+  tagline: { fontSize: 14, color: Colors.textSecondary, fontFamily: "Inter_400Regular" },
+  formCard: {
+    backgroundColor: Colors.backgroundCard,
+    borderTopLeftRadius: 32, borderTopRightRadius: 32,
+    padding: 28, paddingBottom: 20,
   },
-  tagline: {
-    fontSize: 16,
-    color: "rgba(255,255,255,0.75)",
-    fontFamily: "Inter_400Regular",
-    marginTop: 6,
-  },
-  card: {
-    backgroundColor: "white",
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    padding: 32,
-    paddingBottom: 48,
-  },
-  title: {
-    fontSize: 24,
-    fontFamily: "Inter_700Bold",
-    color: Colors.text,
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    color: Colors.textSecondary,
-    marginBottom: 28,
-    lineHeight: 20,
-  },
+  title: { fontSize: 22, fontFamily: "Inter_700Bold", color: "white", marginBottom: 6 },
+  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 24 },
   inputWrapper: {
     flexDirection: "row",
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    borderRadius: 14,
-    overflow: "hidden",
-    marginBottom: 20,
+    backgroundColor: Colors.surfaceTertiary,
+    borderRadius: 14, overflow: "hidden",
+    marginBottom: 20, borderWidth: 1, borderColor: Colors.border,
   },
   countryCode: {
-    backgroundColor: Colors.surfaceSecondary,
-    paddingHorizontal: 16,
-    justifyContent: "center",
-    borderRightWidth: 1.5,
-    borderRightColor: Colors.border,
+    flexDirection: "row", alignItems: "center", gap: 6,
+    paddingHorizontal: 14, borderRightWidth: 1, borderRightColor: Colors.border,
   },
-  countryCodeText: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-    color: Colors.text,
-  },
+  countryFlag: { fontSize: 18 },
+  countryCodeText: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "white" },
   input: {
-    flex: 1,
-    padding: 16,
-    fontSize: 18,
-    fontFamily: "Inter_500Medium",
-    color: Colors.text,
-    letterSpacing: 1,
+    flex: 1, padding: 16, fontSize: 18,
+    fontFamily: "Inter_500Medium", color: "white", letterSpacing: 1.5,
   },
   button: {
-    backgroundColor: Colors.primary,
-    borderRadius: 14,
-    padding: 18,
-    alignItems: "center",
-    marginBottom: 20,
+    backgroundColor: Colors.primary, borderRadius: 14,
+    padding: 18, alignItems: "center", marginBottom: 16,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4, shadowRadius: 8, elevation: 6,
   },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: {
-    color: "white",
-    fontSize: 17,
-    fontFamily: "Inter_600SemiBold",
-  },
+  buttonDisabled: { opacity: 0.4 },
+  buttonText: { color: "white", fontSize: 16, fontFamily: "Inter_700Bold" },
   terms: {
-    textAlign: "center",
-    fontSize: 12,
-    color: Colors.textTertiary,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 18,
+    textAlign: "center", fontSize: 12, color: Colors.textTertiary,
+    fontFamily: "Inter_400Regular", lineHeight: 18,
   },
+  termsLink: { color: Colors.primaryLight, fontFamily: "Inter_500Medium" },
+  footer: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 6, paddingVertical: 16, backgroundColor: Colors.backgroundCard,
+  },
+  footerText: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
 });

@@ -10,9 +10,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/colors";
 import { api } from "@/lib/api";
 
-const POPULAR_BANKS = [
-  "SBI", "HDFC Bank", "ICICI Bank", "Axis Bank", "Kotak Bank",
-  "PNB", "Bank of Baroda", "Canara Bank", "Union Bank", "YES Bank",
+const BANKS = [
+  "State Bank of India", "HDFC Bank", "ICICI Bank",
+  "Axis Bank", "Kotak Mahindra Bank", "Punjab National Bank",
+  "Bank of Baroda", "Canara Bank", "Yes Bank", "IndusInd Bank",
 ];
 
 export default function BankAccountsScreen() {
@@ -21,20 +22,20 @@ export default function BankAccountsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [addLoading, setAddLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
-    bankName: "", accountNumber: "", ifscCode: "", accountHolderName: "",
+    bankName: BANKS[0],
+    accountNumber: "",
+    ifscCode: "",
+    accountHolderName: "",
   });
-
-  const topInset = Platform.OS === "web" ? 67 : insets.top;
+  const topInset = Platform.OS === "web" ? 0 : insets.top;
 
   const loadAccounts = async () => {
     try {
       const data = await api.bank.getAccounts();
       setAccounts(data);
-    } catch {} finally {
-      setLoading(false);
-    }
+    } catch {} finally { setLoading(false); }
   };
 
   useEffect(() => { loadAccounts(); }, []);
@@ -45,49 +46,59 @@ export default function BankAccountsScreen() {
     setRefreshing(false);
   };
 
-  const handleAdd = async () => {
-    if (!form.bankName || !form.accountNumber || !form.ifscCode || !form.accountHolderName) {
-      Alert.alert("Required", "Please fill all fields");
-      return;
+  const handleAddAccount = async () => {
+    if (!form.accountNumber.trim() || form.accountNumber.length < 9) {
+      Alert.alert("Invalid", "Account number must be at least 9 digits"); return;
     }
-
-    setAddLoading(true);
+    if (!form.ifscCode.trim() || form.ifscCode.length < 11) {
+      Alert.alert("Invalid", "IFSC code must be 11 characters"); return;
+    }
+    if (!form.accountHolderName.trim()) {
+      Alert.alert("Invalid", "Enter account holder name"); return;
+    }
+    setSubmitting(true);
     try {
       await api.bank.addAccount(form);
       await loadAccounts();
       setShowAddModal(false);
-      setForm({ bankName: "", accountNumber: "", ifscCode: "", accountHolderName: "" });
-    } catch (error: any) {
-      Alert.alert("Failed", error.message || "Failed to add account");
-    } finally {
-      setAddLoading(false);
-    }
+      setForm({ bankName: BANKS[0], accountNumber: "", ifscCode: "", accountHolderName: "" });
+      Alert.alert("Added", "Bank account added successfully");
+    } catch (err: any) {
+      Alert.alert("Failed", err.message || "Could not add bank account");
+    } finally { setSubmitting(false); }
   };
 
-  const handleRemove = (id: string) => {
-    Alert.alert("Remove Account", "Are you sure you want to remove this bank account?", [
+  const handleDelete = (id: string, bankName: string) => {
+    Alert.alert("Remove Account", `Remove ${bankName}?`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove", style: "destructive",
         onPress: async () => {
           try {
-            await api.bank.removeAccount(id);
+            await api.bank.deleteAccount(id);
             await loadAccounts();
-          } catch {}
+          } catch { Alert.alert("Error", "Could not remove account"); }
         },
       },
     ]);
+  };
+
+  const handleSetDefault = async (id: string) => {
+    try {
+      await api.bank.setDefault(id);
+      await loadAccounts();
+    } catch {}
   };
 
   return (
     <View style={[styles.container, { paddingTop: topInset }]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text} />
+          <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
-        <Text style={styles.title}>Bank Accounts</Text>
+        <Text style={styles.headerTitle}>Bank Accounts</Text>
         <TouchableOpacity onPress={() => setShowAddModal(true)}>
-          <Ionicons name="add-circle" size={28} color={Colors.primary} />
+          <Ionicons name="add" size={26} color={Colors.primaryLight} />
         </TouchableOpacity>
       </View>
 
@@ -97,31 +108,36 @@ export default function BankAccountsScreen() {
         <FlatList
           data={accounts}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <View style={styles.emptyIcon}>
-                <Ionicons name="business-outline" size={40} color={Colors.primary} />
-              </View>
-              <Text style={styles.emptyText}>No bank accounts linked</Text>
-              <Text style={styles.emptySubtext}>Add a bank account to add money to your wallet</Text>
-              <TouchableOpacity style={styles.addFirstBtn} onPress={() => setShowAddModal(true)}>
-                <Ionicons name="add" size={18} color="white" />
-                <Text style={styles.addFirstText}>Add Bank Account</Text>
+            <View style={styles.empty}>
+              <Ionicons name="business-outline" size={56} color={Colors.textTertiary} />
+              <Text style={styles.emptyTitle}>No Bank Accounts</Text>
+              <Text style={styles.emptySubtitle}>Add a bank account to get started</Text>
+              <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
+                <Ionicons name="add" size={20} color="white" />
+                <Text style={styles.addBtnText}>Add Bank Account</Text>
               </TouchableOpacity>
             </View>
           }
+          ListFooterComponent={
+            accounts.length > 0 ? (
+              <TouchableOpacity style={styles.addMoreBtn} onPress={() => setShowAddModal(true)}>
+                <Ionicons name="add-circle-outline" size={22} color={Colors.primaryLight} />
+                <Text style={styles.addMoreText}>Add Another Account</Text>
+              </TouchableOpacity>
+            ) : null
+          }
           renderItem={({ item }) => (
-            <View style={styles.bankCard}>
-              <View style={styles.bankIcon}>
-                <Ionicons name="business" size={24} color={Colors.primary} />
+            <View style={styles.accountCard}>
+              <View style={styles.bankIconBg}>
+                <Ionicons name="business" size={24} color={Colors.primaryLight} />
               </View>
-              <View style={{ flex: 1 }}>
-                <View style={styles.bankTop}>
+              <View style={styles.accountInfo}>
+                <View style={styles.nameRow}>
                   <Text style={styles.bankName}>{item.bankName}</Text>
                   {item.isDefault && (
                     <View style={styles.defaultBadge}>
@@ -129,86 +145,91 @@ export default function BankAccountsScreen() {
                     </View>
                   )}
                 </View>
-                <Text style={styles.accountHolder}>{item.accountHolderName}</Text>
-                <Text style={styles.accountNum}>
-                  ****{item.accountNumber.slice(-4)} • {item.ifscCode}
-                </Text>
+                <Text style={styles.accNumber}>****{item.accountNumber.slice(-4)}</Text>
+                <Text style={styles.holderName}>{item.accountHolderName}</Text>
+                <Text style={styles.ifsc}>IFSC: {item.ifscCode}</Text>
               </View>
-              <TouchableOpacity onPress={() => handleRemove(item.id)} style={styles.removeBtn}>
-                <Ionicons name="trash-outline" size={20} color={Colors.error} />
-              </TouchableOpacity>
+              <View style={styles.cardActions}>
+                {!item.isDefault && (
+                  <TouchableOpacity
+                    style={styles.actionBtn}
+                    onPress={() => handleSetDefault(item.id)}
+                  >
+                    <Ionicons name="star-outline" size={20} color={Colors.primaryLight} />
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  style={styles.actionBtn}
+                  onPress={() => handleDelete(item.id, item.bankName)}
+                >
+                  <Ionicons name="trash-outline" size={20} color={Colors.error} />
+                </TouchableOpacity>
+              </View>
             </View>
           )}
-          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         />
       )}
 
-      <Modal visible={showAddModal} animationType="slide" transparent>
-        <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
-          <View style={[styles.modal, { paddingBottom: insets.bottom + 16 }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add Bank Account</Text>
-              <TouchableOpacity onPress={() => setShowAddModal(false)}>
-                <Ionicons name="close" size={24} color={Colors.text} />
+      <Modal visible={showAddModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowAddModal(false)}>
+        <KeyboardAvoidingView style={styles.modal} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity onPress={() => setShowAddModal(false)}>
+              <Ionicons name="close" size={26} color="white" />
+            </TouchableOpacity>
+            <Text style={styles.modalTitle}>Add Bank Account</Text>
+            <View style={{ width: 26 }} />
+          </View>
+
+          <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
+            <View style={styles.form}>
+              <Text style={styles.fieldLabel}>Bank Name</Text>
+              <View style={styles.pickerWrapper}>
+                {BANKS.map((bank) => (
+                  <TouchableOpacity
+                    key={bank}
+                    style={[styles.bankOption, form.bankName === bank && styles.bankOptionSelected]}
+                    onPress={() => setForm({ ...form, bankName: bank })}
+                  >
+                    <Text style={[styles.bankOptionText, form.bankName === bank && styles.bankOptionTextSelected]}>
+                      {bank}
+                    </Text>
+                    {form.bankName === bank && <Ionicons name="checkmark" size={16} color={Colors.primary} />}
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {[
+                { label: "Account Number", key: "accountNumber", placeholder: "Enter account number", keyType: "number-pad" as const },
+                { label: "IFSC Code", key: "ifscCode", placeholder: "e.g. SBIN0001234", keyType: "default" as const },
+                { label: "Account Holder Name", key: "accountHolderName", placeholder: "As per bank records", keyType: "default" as const },
+              ].map((field) => (
+                <View key={field.key}>
+                  <Text style={styles.fieldLabel}>{field.label}</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder={field.placeholder}
+                    placeholderTextColor={Colors.textTertiary}
+                    value={(form as any)[field.key]}
+                    onChangeText={(v) => setForm({ ...form, [field.key]: field.key === "ifscCode" ? v.toUpperCase() : v })}
+                    keyboardType={field.keyType}
+                    autoCapitalize={field.key === "ifscCode" ? "characters" : "words"}
+                  />
+                </View>
+              ))}
+
+              <TouchableOpacity
+                style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
+                onPress={handleAddAccount}
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Text style={styles.submitBtnText}>Add Bank Account</Text>
+                )}
               </TouchableOpacity>
             </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <View style={styles.modalForm}>
-                <Text style={styles.popularTitle}>Popular Banks</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <View style={styles.popularRow}>
-                    {POPULAR_BANKS.slice(0, 5).map((bank) => (
-                      <TouchableOpacity
-                        key={bank}
-                        style={[styles.popularBank, form.bankName === bank && styles.popularBankSelected]}
-                        onPress={() => setForm({ ...form, bankName: bank })}
-                      >
-                        <Text style={[styles.popularBankText, form.bankName === bank && styles.popularBankTextSelected]}>
-                          {bank}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </ScrollView>
-
-                {[
-                  { key: "bankName", label: "Bank Name", placeholder: "e.g. HDFC Bank" },
-                  { key: "accountNumber", label: "Account Number", placeholder: "Enter account number", keyboard: "numeric" },
-                  { key: "ifscCode", label: "IFSC Code", placeholder: "e.g. HDFC0001234", auto: "characters" },
-                  { key: "accountHolderName", label: "Account Holder Name", placeholder: "As per bank records", auto: "words" },
-                ].map((field) => (
-                  <View key={field.key} style={styles.formField}>
-                    <Text style={styles.formLabel}>{field.label}</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder={field.placeholder}
-                      placeholderTextColor={Colors.textTertiary}
-                      value={(form as any)[field.key]}
-                      onChangeText={(v) => setForm({ ...form, [field.key]: v })}
-                      keyboardType={field.keyboard === "numeric" ? "numeric" : "default"}
-                      autoCapitalize={field.auto === "words" ? "words" : field.auto === "characters" ? "characters" : "none"}
-                    />
-                  </View>
-                ))}
-
-                <TouchableOpacity
-                  style={[styles.addBtn, addLoading && styles.addBtnDisabled]}
-                  onPress={handleAdd}
-                  disabled={addLoading}
-                >
-                  {addLoading ? (
-                    <ActivityIndicator color="white" />
-                  ) : (
-                    <Text style={styles.addBtnText}>Add Account</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
     </View>
@@ -219,66 +240,71 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    paddingHorizontal: 20, paddingBottom: 16, paddingTop: 8,
-    backgroundColor: "white", borderBottomWidth: 1, borderBottomColor: Colors.border,
+    paddingHorizontal: 16, paddingVertical: 16,
   },
-  title: { fontSize: 18, fontFamily: "Inter_700Bold", color: Colors.text },
-  list: { padding: 16, paddingBottom: 40 },
-  emptyState: { alignItems: "center", paddingTop: 80, gap: 8 },
-  emptyIcon: {
-    width: 80, height: 80, borderRadius: 24,
-    backgroundColor: `${Colors.primary}10`, alignItems: "center", justifyContent: "center", marginBottom: 4,
+  headerTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: "white" },
+  listContent: { paddingHorizontal: 16, paddingBottom: 40 },
+  accountCard: {
+    flexDirection: "row", alignItems: "flex-start", gap: 14,
+    backgroundColor: Colors.backgroundCard, borderRadius: 16, padding: 16,
   },
-  emptyText: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.text },
-  emptySubtext: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", paddingHorizontal: 40, lineHeight: 20 },
-  addFirstBtn: {
-    flexDirection: "row", alignItems: "center", gap: 8,
-    backgroundColor: Colors.primary, borderRadius: 14,
-    paddingHorizontal: 20, paddingVertical: 12, marginTop: 8,
-  },
-  addFirstText: { color: "white", fontFamily: "Inter_600SemiBold", fontSize: 15 },
-  bankCard: {
-    flexDirection: "row", alignItems: "center", gap: 14,
-    backgroundColor: "white", borderRadius: 16, padding: 16,
-  },
-  bankIcon: {
+  bankIconBg: {
     width: 52, height: 52, borderRadius: 14,
-    backgroundColor: `${Colors.primary}10`, alignItems: "center", justifyContent: "center",
+    backgroundColor: Colors.iconBg, alignItems: "center", justifyContent: "center",
   },
-  bankTop: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 2 },
-  bankName: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.text },
-  accountHolder: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 2 },
-  accountNum: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
-  defaultBadge: { backgroundColor: `${Colors.success}15`, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
-  defaultText: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: Colors.success },
-  removeBtn: { padding: 8 },
-  modalOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
-  modal: {
-    backgroundColor: "white", borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    maxHeight: "90%", paddingHorizontal: 24,
+  accountInfo: { flex: 1, gap: 3 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  bankName: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "white" },
+  defaultBadge: { backgroundColor: `${Colors.success}20`, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  defaultText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.success },
+  accNumber: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  holderName: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  ifsc: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
+  cardActions: { flexDirection: "column", gap: 8 },
+  actionBtn: {
+    width: 36, height: 36, borderRadius: 10,
+    backgroundColor: Colors.backgroundCardLight, alignItems: "center", justifyContent: "center",
   },
+  empty: { alignItems: "center", paddingTop: 80, gap: 12 },
+  emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  emptySubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
+  addBtn: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    backgroundColor: Colors.primary, borderRadius: 14, paddingHorizontal: 20, paddingVertical: 12, marginTop: 8,
+  },
+  addBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "white" },
+  addMoreBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
+    borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 14,
+    padding: 14, marginTop: 8, borderStyle: "dashed",
+  },
+  addMoreText: { color: Colors.primaryLight, fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  modal: { flex: 1, backgroundColor: Colors.background },
   modalHeader: {
-    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    paddingVertical: 20,
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 20, paddingVertical: 16,
+    borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
-  modalTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: Colors.text },
-  modalForm: { gap: 16, paddingBottom: 16 },
-  popularTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
-  popularRow: { flexDirection: "row", gap: 8, paddingVertical: 4 },
-  popularBank: {
-    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
-    borderWidth: 1.5, borderColor: Colors.border,
+  modalTitle: { fontSize: 17, fontFamily: "Inter_600SemiBold", color: "white" },
+  form: { padding: 20, gap: 16 },
+  fieldLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  pickerWrapper: { gap: 6, marginBottom: 8 },
+  bankOption: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    padding: 12, borderRadius: 10,
+    backgroundColor: Colors.backgroundCard, borderWidth: 1.5, borderColor: Colors.border,
   },
-  popularBankSelected: { borderColor: Colors.primary, backgroundColor: `${Colors.primary}08` },
-  popularBankText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  popularBankTextSelected: { color: Colors.primary },
-  formField: { gap: 6 },
-  formLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
-  formInput: {
-    borderWidth: 1.5, borderColor: Colors.border, borderRadius: 12,
-    padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.text,
+  bankOptionSelected: { borderColor: Colors.primary, backgroundColor: Colors.iconBg },
+  bankOptionText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  bankOptionTextSelected: { color: "white", fontFamily: "Inter_500Medium" },
+  textInput: {
+    backgroundColor: Colors.backgroundCard, borderWidth: 1, borderColor: Colors.border,
+    borderRadius: 14, padding: 14, fontSize: 15, fontFamily: "Inter_400Regular", color: "white",
   },
-  addBtn: { backgroundColor: Colors.primary, borderRadius: 14, padding: 18, alignItems: "center" },
-  addBtnDisabled: { opacity: 0.6 },
-  addBtnText: { color: "white", fontFamily: "Inter_600SemiBold", fontSize: 16 },
+  submitBtn: {
+    backgroundColor: Colors.primary, borderRadius: 14, padding: 18, alignItems: "center",
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 6,
+  },
+  submitBtnDisabled: { opacity: 0.5 },
+  submitBtnText: { color: "white", fontSize: 17, fontFamily: "Inter_600SemiBold" },
 });

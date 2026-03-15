@@ -24,8 +24,7 @@ export default function TransactionsScreen() {
   const { transactions, filter } = useSelector((state: RootState) => state.transactions);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
-
-  const topInset = Platform.OS === "web" ? 67 : insets.top;
+  const topInset = Platform.OS === "web" ? 0 : insets.top;
 
   const loadTransactions = useCallback(async (f: "all" | "sent" | "received" = filter) => {
     try {
@@ -48,10 +47,8 @@ export default function TransactionsScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: topInset }]}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Transactions</Text>
-      </View>
+    <View style={[styles.container, { paddingTop: topInset + 12 }]}>
+      <Text style={styles.title}>History</Text>
 
       <View style={styles.filterRow}>
         {FILTERS.map((f) => (
@@ -81,7 +78,7 @@ export default function TransactionsScreen() {
           }
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <Ionicons name="receipt-outline" size={56} color={Colors.textTertiary} />
+              <Ionicons name="time-outline" size={56} color={Colors.textTertiary} />
               <Text style={styles.emptyText}>No transactions yet</Text>
               <Text style={styles.emptySubtext}>Your payment history will appear here</Text>
             </View>
@@ -94,18 +91,18 @@ export default function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { paddingHorizontal: 20, paddingBottom: 16, paddingTop: 8 },
-  title: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.text },
-  filterRow: { flexDirection: "row", paddingHorizontal: 20, gap: 8, marginBottom: 16 },
+  container: { flex: 1, backgroundColor: Colors.background, paddingHorizontal: 16 },
+  title: { fontSize: 24, fontFamily: "Inter_700Bold", color: "white", marginBottom: 16 },
+  filterRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
   filterBtn: {
     paddingHorizontal: 20, paddingVertical: 8, borderRadius: 20,
-    backgroundColor: "white", borderWidth: 1.5, borderColor: Colors.border,
+    backgroundColor: Colors.backgroundCard,
+    borderWidth: 1.5, borderColor: Colors.border,
   },
   filterBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   filterText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
   filterTextActive: { color: "white" },
-  list: { paddingHorizontal: 16, paddingBottom: Platform.OS === "web" ? 118 : 100 },
+  list: { paddingBottom: Platform.OS === "web" ? 80 : 90 },
   emptyState: { alignItems: "center", paddingTop: 80, gap: 8 },
   emptyText: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
   emptySubtext: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textTertiary },

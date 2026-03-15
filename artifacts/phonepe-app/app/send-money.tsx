@@ -47,14 +47,9 @@ export default function SendMoneyScreen() {
       return;
     }
     if (amountNum > balance) {
-      Alert.alert("Insufficient Balance", `Your wallet balance is ₹${balance.toLocaleString("en-IN")}`);
+      Alert.alert("Insufficient Balance", `Wallet balance: ₹${balance.toLocaleString("en-IN")}`);
       return;
     }
-    if (amountNum > 100000) {
-      Alert.alert("Limit Exceeded", "Maximum transfer limit is ₹1,00,000");
-      return;
-    }
-
     setIsLoading(true);
     try {
       const result = await api.payments.send({
@@ -62,9 +57,7 @@ export default function SendMoneyScreen() {
         amount: amountNum,
         note: note.trim() || undefined,
       });
-
       await refreshBalance();
-
       router.replace({
         pathname: "/payment-result",
         params: {
@@ -102,13 +95,12 @@ export default function SendMoneyScreen() {
             <View style={styles.searchRow}>
               <TextInput
                 style={styles.searchInput}
-                placeholder="e.g. 9876543210@payflow"
+                placeholder="e.g. 9876543210 or UPI ID"
                 placeholderTextColor={Colors.textTertiary}
                 value={recipient}
                 onChangeText={setRecipient}
                 autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="default"
+                autoFocus
               />
               <TouchableOpacity
                 style={[styles.searchBtn, !recipient.trim() && styles.searchBtnDisabled]}
@@ -122,13 +114,9 @@ export default function SendMoneyScreen() {
                 )}
               </TouchableOpacity>
             </View>
-
             <Text style={styles.orText}>— OR —</Text>
-            <TouchableOpacity
-              style={styles.qrBtn}
-              onPress={() => router.push("/scan-qr")}
-            >
-              <Ionicons name="qr-code-outline" size={20} color={Colors.primary} />
+            <TouchableOpacity style={styles.qrBtn} onPress={() => router.push("/scan-qr")}>
+              <Ionicons name="qr-code-outline" size={20} color={Colors.primaryLight} />
               <Text style={styles.qrBtnText}>Scan QR Code</Text>
             </TouchableOpacity>
           </View>
@@ -141,9 +129,7 @@ export default function SendMoneyScreen() {
                 </Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.recipientName}>
-                  {recipientInfo?.name || recipientInfo?.phone}
-                </Text>
+                <Text style={styles.recipientName}>{recipientInfo?.name || recipientInfo?.phone}</Text>
                 <Text style={styles.recipientUpi}>{recipientInfo?.upiId}</Text>
               </View>
               <Ionicons name="checkmark-circle" size={24} color={Colors.success} />
@@ -162,9 +148,8 @@ export default function SendMoneyScreen() {
                 autoFocus
               />
             </View>
-
             <Text style={styles.balanceHint}>
-              Available: ₹{balance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+              Balance: ₹{balance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
             </Text>
 
             <View style={styles.quickAmounts}>
@@ -221,12 +206,13 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: "white" },
   content: { flex: 1, backgroundColor: Colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   card: { padding: 24, gap: 16 },
-  label: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
+  label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
   searchRow: { flexDirection: "row", gap: 12 },
   searchInput: {
-    flex: 1, borderWidth: 1.5, borderColor: Colors.border,
+    flex: 1, backgroundColor: Colors.backgroundCard,
+    borderWidth: 1, borderColor: Colors.border,
     borderRadius: 14, padding: 14, fontSize: 15,
-    fontFamily: "Inter_400Regular", color: Colors.text,
+    fontFamily: "Inter_400Regular", color: "white",
   },
   searchBtn: {
     width: 52, height: 52, borderRadius: 14,
@@ -236,39 +222,40 @@ const styles = StyleSheet.create({
   orText: { textAlign: "center", color: Colors.textTertiary, fontFamily: "Inter_400Regular", fontSize: 13 },
   qrBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-    borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 14,
-    padding: 14, borderStyle: "dashed",
+    borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 14, padding: 14, borderStyle: "dashed",
   },
-  qrBtnText: { color: Colors.primary, fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  qrBtnText: { color: Colors.primaryLight, fontFamily: "Inter_600SemiBold", fontSize: 15 },
   recipientCard: {
     flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: Colors.surfaceSecondary, borderRadius: 16, padding: 14,
+    backgroundColor: Colors.backgroundCard, borderRadius: 16, padding: 14,
   },
   recipientAvatar: {
     width: 46, height: 46, borderRadius: 23,
     backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center",
   },
   recipientInitial: { fontSize: 20, fontFamily: "Inter_700Bold", color: "white" },
-  recipientName: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: Colors.text },
+  recipientName: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "white" },
   recipientUpi: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   amountRow: { flexDirection: "row", alignItems: "center", borderBottomWidth: 2, borderBottomColor: Colors.primary, paddingBottom: 8 },
-  rupee: { fontSize: 32, fontFamily: "Inter_700Bold", color: Colors.text, marginRight: 4 },
-  amountInput: { flex: 1, fontSize: 44, fontFamily: "Inter_700Bold", color: Colors.text, letterSpacing: -1 },
+  rupee: { fontSize: 32, fontFamily: "Inter_700Bold", color: "white", marginRight: 4 },
+  amountInput: { flex: 1, fontSize: 44, fontFamily: "Inter_700Bold", color: "white", letterSpacing: -1 },
   balanceHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   quickAmounts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   quickAmountBtn: {
     borderWidth: 1.5, borderColor: Colors.border, borderRadius: 20,
-    paddingHorizontal: 14, paddingVertical: 8,
+    paddingHorizontal: 14, paddingVertical: 8, backgroundColor: Colors.backgroundCard,
   },
-  quickAmountText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.text },
+  quickAmountText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "white" },
   noteField: {
     flexDirection: "row", alignItems: "center", gap: 10,
-    borderWidth: 1.5, borderColor: Colors.border, borderRadius: 14, padding: 14,
+    backgroundColor: Colors.backgroundCard,
+    borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 14,
   },
-  noteInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.text },
+  noteInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: "white" },
   sendBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
     backgroundColor: Colors.primary, borderRadius: 16, padding: 18,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 6,
   },
   sendBtnDisabled: { opacity: 0.5 },
   sendBtnText: { color: "white", fontSize: 17, fontFamily: "Inter_600SemiBold" },

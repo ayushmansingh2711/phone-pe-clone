@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, TextInput, TouchableOpacity,
-  ScrollView, Alert, ActivityIndicator, Platform,
+  KeyboardAvoidingView, Platform, ScrollView, Alert, ActivityIndicator,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,12 +9,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/colors";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useSelector } from "react-redux";
+import { RootState } from "@/store";
 
-const QUICK_AMOUNTS = [100, 200, 500, 1000, 2000, 5000];
+const QUICK_AMOUNTS = [500, 1000, 2000, 5000, 10000];
 
 export default function AddMoneyScreen() {
   const insets = useSafeAreaInsets();
   const { refreshBalance } = useAuth();
+  const { balance } = useSelector((state: RootState) => state.wallet);
   const [amount, setAmount] = useState("");
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [selectedBank, setSelectedBank] = useState<string | null>(null);
@@ -22,47 +25,33 @@ export default function AddMoneyScreen() {
   const [loadingBanks, setLoadingBanks] = useState(true);
 
   useEffect(() => {
-    loadBanks();
+    api.bank.getAccounts().then((data) => {
+      setBankAccounts(data);
+      if (data.length > 0) setSelectedBank(data.find((b: any) => b.isDefault)?.id || data[0].id);
+    }).catch(() => {}).finally(() => setLoadingBanks(false));
   }, []);
-
-  const loadBanks = async () => {
-    try {
-      const accounts = await api.bank.getAccounts();
-      setBankAccounts(accounts);
-      if (accounts.length > 0) {
-        setSelectedBank(accounts.find((a: any) => a.isDefault)?.id || accounts[0].id);
-      }
-    } catch {} finally {
-      setLoadingBanks(false);
-    }
-  };
 
   const handleAddMoney = async () => {
     const amountNum = parseFloat(amount);
-    if (!amountNum || amountNum <= 0 || amountNum > 100000) {
-      Alert.alert("Invalid Amount", "Please enter an amount between ₹1 and ₹1,00,000");
-      return;
-    }
-
+    if (!amountNum || amountNum <= 0) { Alert.alert("Invalid Amount", "Please enter a valid amount"); return; }
+    if (!selectedBank) { Alert.alert("Select Bank", "Please select a bank account"); return; }
     setIsLoading(true);
     try {
-      await api.wallet.addMoney(amountNum, selectedBank || undefined);
+      await api.wallet.addMoney({ amount: amountNum, bankAccountId: selectedBank });
       await refreshBalance();
-      Alert.alert(
-        "Money Added!",
-        `₹${amountNum.toLocaleString("en-IN")} has been added to your wallet`,
-        [{ text: "OK", onPress: () => router.back() }]
-      );
+      Alert.alert("Success!", `₹${amountNum.toLocaleString("en-IN")} added to wallet`, [
+        { text: "OK", onPress: () => router.back() },
+      ]);
     } catch (error: any) {
-      Alert.alert("Failed", error.message || "Failed to add money");
+      Alert.alert("Failed", error.message || "Could not add money");
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <TouchableOpacity onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
@@ -70,9 +59,15 @@ export default function AddMoneyScreen() {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 }}>
-        <View style={styles.amountSection}>
+      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.card}>
+          <View style={styles.balanceRow}>
+            <Ionicons name="wallet-outline" size={18} color={Colors.textSecondary} />
+            <Text style={styles.balanceText}>
+              Current balance: ₹{balance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+            </Text>
+          </View>
+
           <Text style={styles.label}>Enter Amount</Text>
           <View style={styles.amountRow}>
             <Text style={styles.rupee}>₹</Text>
@@ -88,75 +83,53 @@ export default function AddMoneyScreen() {
           </View>
           <View style={styles.quickAmounts}>
             {QUICK_AMOUNTS.map((qa) => (
-              <TouchableOpacity
-                key={qa}
-                style={styles.quickAmountBtn}
-                onPress={() => setAmount(qa.toString())}
-              >
-                <Text style={styles.quickAmountText}>₹{qa.toLocaleString("en-IN")}</Text>
+              <TouchableOpacity key={qa} style={styles.quickBtn} onPress={() => setAmount(qa.toString())}>
+                <Text style={styles.quickText}>₹{qa.toLocaleString("en-IN")}</Text>
               </TouchableOpacity>
             ))}
           </View>
-        </View>
 
-        <View style={styles.bankSection}>
-          <Text style={styles.sectionTitle}>Payment Source</Text>
+          <Text style={styles.label}>From Bank Account</Text>
           {loadingBanks ? (
             <ActivityIndicator color={Colors.primary} />
           ) : bankAccounts.length === 0 ? (
-            <TouchableOpacity
-              style={styles.addBankBtn}
-              onPress={() => {
-                router.back();
-                setTimeout(() => router.push("/bank-accounts"), 300);
-              }}
-            >
-              <Ionicons name="business-outline" size={20} color={Colors.primary} />
-              <Text style={styles.addBankText}>Add Bank Account First</Text>
-              <Ionicons name="chevron-forward" size={18} color={Colors.textSecondary} />
+            <TouchableOpacity style={styles.noBankBtn} onPress={() => router.push("/bank-accounts")}>
+              <Ionicons name="add-circle-outline" size={20} color={Colors.primaryLight} />
+              <Text style={styles.noBankText}>Add Bank Account</Text>
             </TouchableOpacity>
           ) : (
             bankAccounts.map((bank) => (
               <TouchableOpacity
                 key={bank.id}
-                style={[styles.bankCard, selectedBank === bank.id && styles.bankCardSelected]}
+                style={[styles.bankOption, selectedBank === bank.id && styles.bankOptionSelected]}
                 onPress={() => setSelectedBank(bank.id)}
               >
                 <View style={styles.bankIcon}>
-                  <Ionicons name="business" size={20} color={Colors.primary} />
+                  <Ionicons name="business" size={20} color={Colors.primaryLight} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.bankName}>{bank.bankName}</Text>
-                  <Text style={styles.bankNum}>****{bank.accountNumber.slice(-4)}</Text>
+                  <Text style={styles.bankAcc}>****{bank.accountNumber.slice(-4)}</Text>
                 </View>
-                <View style={[styles.radio, selectedBank === bank.id && styles.radioSelected]}>
-                  {selectedBank === bank.id && <View style={styles.radioDot} />}
-                </View>
+                {selectedBank === bank.id && <Ionicons name="checkmark-circle" size={22} color={Colors.primary} />}
               </TouchableOpacity>
             ))
           )}
-        </View>
 
-        <View style={styles.footer}>
           <TouchableOpacity
-            style={[styles.addBtn, (isLoading || !amount || bankAccounts.length === 0) && styles.addBtnDisabled]}
+            style={[styles.addBtn, (isLoading || !amount || !selectedBank) && styles.addBtnDisabled]}
             onPress={handleAddMoney}
-            disabled={isLoading || !amount || bankAccounts.length === 0}
+            disabled={isLoading || !amount || !selectedBank}
           >
             {isLoading ? (
               <ActivityIndicator color="white" />
             ) : (
-              <>
-                <Ionicons name="add-circle" size={22} color="white" />
-                <Text style={styles.addBtnText}>
-                  Add ₹{amount || "0"} to Wallet
-                </Text>
-              </>
+              <Text style={styles.addBtnText}>Add ₹{amount || "0"} to Wallet</Text>
             )}
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -164,53 +137,50 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.primary },
   header: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    paddingHorizontal: 20, paddingVertical: 16,
+    paddingHorizontal: 20, paddingBottom: 24,
   },
   headerTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: "white" },
   content: { flex: 1, backgroundColor: Colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
-  amountSection: { padding: 24, gap: 16 },
-  label: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
-  amountRow: { flexDirection: "row", alignItems: "center", borderBottomWidth: 2, borderBottomColor: Colors.primary, paddingBottom: 8 },
-  rupee: { fontSize: 32, fontFamily: "Inter_700Bold", color: Colors.text, marginRight: 4 },
-  amountInput: { flex: 1, fontSize: 44, fontFamily: "Inter_700Bold", color: Colors.text, letterSpacing: -1 },
+  card: { padding: 24, gap: 16 },
+  balanceRow: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    backgroundColor: Colors.backgroundCard, borderRadius: 12, padding: 12,
+  },
+  balanceText: { fontSize: 14, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  label: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
+  amountRow: {
+    flexDirection: "row", alignItems: "center",
+    borderBottomWidth: 2, borderBottomColor: Colors.primary, paddingBottom: 8,
+  },
+  rupee: { fontSize: 32, fontFamily: "Inter_700Bold", color: "white", marginRight: 4 },
+  amountInput: { flex: 1, fontSize: 44, fontFamily: "Inter_700Bold", color: "white", letterSpacing: -1 },
   quickAmounts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  quickAmountBtn: {
+  quickBtn: {
     borderWidth: 1.5, borderColor: Colors.border, borderRadius: 20,
-    paddingHorizontal: 14, paddingVertical: 8,
+    paddingHorizontal: 14, paddingVertical: 8, backgroundColor: Colors.backgroundCard,
   },
-  quickAmountText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.text },
-  bankSection: { paddingHorizontal: 24, gap: 12 },
-  sectionTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.text },
-  addBankBtn: {
+  quickText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "white" },
+  noBankBtn: {
+    flexDirection: "row", alignItems: "center", gap: 10, justifyContent: "center",
+    borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 14, padding: 14, borderStyle: "dashed",
+  },
+  noBankText: { color: Colors.primaryLight, fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  bankOption: {
     flexDirection: "row", alignItems: "center", gap: 12,
-    borderWidth: 1.5, borderColor: Colors.primary, borderRadius: 14,
-    padding: 14, borderStyle: "dashed",
+    backgroundColor: Colors.backgroundCard, borderRadius: 14, padding: 14,
+    borderWidth: 1.5, borderColor: Colors.border,
   },
-  addBankText: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium", color: Colors.primary },
-  bankCard: {
-    flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: "white", borderRadius: 16, padding: 14,
-    borderWidth: 2, borderColor: "transparent",
-  },
-  bankCardSelected: { borderColor: Colors.primary },
+  bankOptionSelected: { borderColor: Colors.primary },
   bankIcon: {
-    width: 44, height: 44, borderRadius: 12,
-    backgroundColor: `${Colors.primary}10`, alignItems: "center", justifyContent: "center",
+    width: 42, height: 42, borderRadius: 12,
+    backgroundColor: Colors.iconBg, alignItems: "center", justifyContent: "center",
   },
-  bankName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: Colors.text },
-  bankNum: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  radio: {
-    width: 22, height: 22, borderRadius: 11,
-    borderWidth: 2, borderColor: Colors.border,
-    alignItems: "center", justifyContent: "center",
-  },
-  radioSelected: { borderColor: Colors.primary },
-  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.primary },
-  footer: { padding: 24 },
+  bankName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "white" },
+  bankAcc: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   addBtn: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
-    backgroundColor: Colors.primary, borderRadius: 16, padding: 18,
+    backgroundColor: Colors.primary, borderRadius: 16, padding: 18, alignItems: "center",
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 6,
   },
   addBtnDisabled: { opacity: 0.5 },
-  addBtnText: { color: "white", fontSize: 17, fontFamily: "Inter_600SemiBold" },
+  addBtnText: { color: "white", fontSize: 17, fontFamily: "Inter_700Bold" },
 });

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import {
-  View, Text, StyleSheet, TouchableOpacity, Alert, Platform
+  View, Text, StyleSheet, TouchableOpacity, Platform
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -88,9 +88,9 @@ export default function AppLockScreen() {
     <View style={[styles.container, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}>
       <View style={styles.header}>
         <View style={styles.logoCircle}>
-          <Ionicons name="flash" size={32} color="white" />
+          <Text style={styles.logoText}>Pe</Text>
         </View>
-        <Text style={styles.title}>PayFlow</Text>
+        <Text style={styles.title}>Phone Pay</Text>
         <Text style={styles.subtitle}>Enter your PIN to continue</Text>
       </View>
 
@@ -115,7 +115,7 @@ export default function AppLockScreen() {
                 }}
               >
                 {key === "del" ? (
-                  <Ionicons name="backspace-outline" size={24} color={Colors.text} />
+                  <Ionicons name="backspace-outline" size={24} color="white" />
                 ) : (
                   <Text style={styles.keyText}>{key}</Text>
                 )}
@@ -127,7 +127,7 @@ export default function AppLockScreen() {
 
       {biometricAvailable && (
         <TouchableOpacity onPress={tryBiometric} style={styles.biometricBtn}>
-          <Ionicons name="finger-print" size={28} color={Colors.primary} />
+          <Ionicons name="finger-print" size={28} color={Colors.primaryLight} />
           <Text style={styles.biometricText}>Use Biometrics</Text>
         </TouchableOpacity>
       )}
@@ -140,14 +140,17 @@ export default function AppLockScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "white", alignItems: "center" },
+  container: { flex: 1, backgroundColor: Colors.background, alignItems: "center" },
   header: { alignItems: "center", marginBottom: 48 },
   logoCircle: {
-    width: 72, height: 72, borderRadius: 36,
+    width: 72, height: 72, borderRadius: 22,
     backgroundColor: Colors.primary,
     alignItems: "center", justifyContent: "center", marginBottom: 16,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.5, shadowRadius: 16, elevation: 12,
   },
-  title: { fontSize: 28, fontFamily: "Inter_700Bold", color: Colors.text, marginBottom: 6 },
+  logoText: { fontSize: 28, fontFamily: "Inter_700Bold", color: "white" },
+  title: { fontSize: 28, fontFamily: "Inter_700Bold", color: "white", marginBottom: 6 },
   subtitle: { fontSize: 15, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   dotsRow: { flexDirection: "row", gap: 20, marginBottom: 12 },
   dot: {
@@ -155,21 +158,18 @@ const styles = StyleSheet.create({
     borderWidth: 2, borderColor: Colors.border,
   },
   dotFilled: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  error: {
-    color: Colors.error, fontFamily: "Inter_500Medium",
-    fontSize: 14, marginBottom: 24,
-  },
+  error: { color: Colors.error, fontFamily: "Inter_500Medium", fontSize: 14, marginBottom: 24 },
   dialpad: { gap: 12, marginTop: 36 },
   dialpadRow: { flexDirection: "row", gap: 20 },
   key: {
     width: 80, height: 80, borderRadius: 40,
-    backgroundColor: Colors.surfaceSecondary,
+    backgroundColor: Colors.backgroundCard,
     alignItems: "center", justifyContent: "center",
   },
   keyEmpty: { backgroundColor: "transparent" },
-  keyText: { fontSize: 26, fontFamily: "Inter_500Medium", color: Colors.text },
+  keyText: { fontSize: 26, fontFamily: "Inter_500Medium", color: "white" },
   biometricBtn: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 32 },
-  biometricText: { color: Colors.primary, fontFamily: "Inter_500Medium", fontSize: 15 },
+  biometricText: { color: Colors.primaryLight, fontFamily: "Inter_500Medium", fontSize: 15 },
   logoutBtn: { marginTop: "auto" },
   logoutText: { color: Colors.textSecondary, fontFamily: "Inter_500Medium", fontSize: 14 },
 });
