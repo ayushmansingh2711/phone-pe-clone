@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Platform,
-  Alert, Vibration, Dimensions, ActivityIndicator,
+  Alert, Vibration, Dimensions, ActivityIndicator, TextInput,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,416 +12,401 @@ import { Colors } from "@/constants/colors";
 import QRCode from "react-native-qrcode-svg";
 
 const { width: SCREEN_W } = Dimensions.get("window");
+const FRAME_SIZE = Math.min(SCREEN_W * 0.7, 270);
 
 type Tab = "my-qr" | "scan";
 
-// --- Web-safe scanner wrapper ---
-let BarcodeScanner: any = null;
-let BarCodeScannerResult: any = null;
-
+// Lazy-load expo-camera only on native
+let CameraView: any = null;
+let useCameraPermissions: any = null;
 if (Platform.OS !== "web") {
   try {
-    const mod = require("expo-barcode-scanner");
-    BarcodeScanner = mod.BarCodeScanner;
+    const mod = require("expo-camera");
+    CameraView = mod.CameraView;
+    useCameraPermissions = mod.useCameraPermissions;
   } catch {}
+}
+
+function ScannerView({ onScanned }: { onScanned: (data: string) => void }) {
+  const [permission, requestPermission] = (useCameraPermissions ?? (() => [null, async () => {}]))();
+  const [scanned, setScanned] = useState(false);
+  const [torch, setTorch] = useState(false);
+
+  useEffect(() => {
+    if (!permission?.granted) requestPermission();
+  }, []);
+
+  const handleScan = ({ data }: { data: string }) => {
+    if (scanned) return;
+    setScanned(true);
+    Vibration.vibrate(80);
+    onScanned(data);
+    setTimeout(() => setScanned(false), 3000);
+  };
+
+  if (!permission) {
+    return (
+      <View style={ss.center}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+        <Text style={ss.hint}>Requesting camera...</Text>
+      </View>
+    );
+  }
+
+  if (!permission.granted) {
+    return (
+      <View style={ss.center}>
+        <Ionicons name="camera-outline" size={72} color={Colors.textTertiary} />
+        <Text style={ss.permTitle}>Camera Access Required</Text>
+        <Text style={ss.hint}>Allow camera to scan QR codes and pay instantly</Text>
+        <TouchableOpacity style={ss.grantBtn} onPress={requestPermission}>
+          <Ionicons name="camera" size={18} color="white" />
+          <Text style={ss.grantText}>Enable Camera</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      {CameraView && (
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          enableTorch={torch}
+          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+          onBarcodeScanned={scanned ? undefined : handleScan}
+        />
+      )}
+
+      {/* Dark overlay with scan frame cutout */}
+      <View style={ss.overlayTop} />
+      <View style={ss.overlayRow}>
+        <View style={ss.overlaySide} />
+        <View style={ss.frame}>
+          <View style={[ss.corner, ss.tl]} />
+          <View style={[ss.corner, ss.tr]} />
+          <View style={[ss.corner, ss.bl]} />
+          <View style={[ss.corner, ss.br]} />
+          <View style={ss.scanLine} />
+        </View>
+        <View style={ss.overlaySide} />
+      </View>
+      <View style={ss.overlayBottom}>
+        <Text style={ss.scanText}>
+          {scanned ? "✓ QR Detected!" : "Point camera at a Phone Pay QR code"}
+        </Text>
+        {scanned && (
+          <TouchableOpacity style={ss.rescanBtn} onPress={() => setScanned(false)}>
+            <Text style={ss.rescanText}>Tap to scan again</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Torch toggle */}
+      <TouchableOpacity style={ss.torchBtn} onPress={() => setTorch(!torch)}>
+        <Ionicons name={torch ? "flash" : "flash-outline"} size={24} color="white" />
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 export default function ScanQRScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useSelector((state: RootState) => state.auth);
   const [activeTab, setActiveTab] = useState<Tab>("my-qr");
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-  const [scanned, setScanned] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const [torch, setTorch] = useState(false);
+  const [manualUpi, setManualUpi] = useState("");
 
   const topPad = Platform.OS === "web" ? 0 : insets.top;
 
-  useEffect(() => {
-    if (activeTab === "scan" && Platform.OS !== "web") {
-      requestPermission();
-    }
-  }, [activeTab]);
-
-  const requestPermission = async () => {
-    if (!BarcodeScanner) return;
-    const { status } = await BarcodeScanner.requestPermissionsAsync();
-    setHasPermission(status === "granted");
-  };
-
-  const handleBarCodeScanned = ({ data }: { type: string; data: string }) => {
-    if (scanned) return;
-    setScanned(true);
-    Vibration.vibrate(100);
-
-    try {
-      let parsed: any = {};
-      try {
-        parsed = JSON.parse(data);
-      } catch {
-        // maybe it's a plain UPI ID string
-        parsed = { upiId: data.trim() };
-      }
-
-      const upiId = parsed.upiId || parsed.pa || "";
-      const name = parsed.name || parsed.pn || "";
-      const amount = parsed.amount || parsed.am || "";
-
-      if (!upiId) {
-        Alert.alert("Invalid QR", "This QR code is not a valid Phone Pay payment code.", [
-          { text: "Scan Again", onPress: () => setScanned(false) },
-        ]);
-        return;
-      }
-
-      Alert.alert(
-        "QR Code Detected",
-        `Pay to: ${name || upiId}\nUPI ID: ${upiId}${amount ? `\nAmount: ₹${amount}` : ""}`,
-        [
-          { text: "Cancel", style: "cancel", onPress: () => setScanned(false) },
-          {
-            text: "Pay Now",
-            onPress: () => {
-              router.replace({
-                pathname: "/send-money",
-                params: { prefillUpi: upiId, prefillName: name, prefillAmount: amount },
-              });
-            },
-          },
-        ]
-      );
-    } catch {
-      Alert.alert("Scan Error", "Could not read QR code.", [
-        { text: "Try Again", onPress: () => setScanned(false) },
-      ]);
-    }
-  };
-
-  const qrData = JSON.stringify({
+  const qrPayload = JSON.stringify({
     upiId: user?.upiId,
     name: user?.name,
     phone: user?.phone,
     app: "phonepay",
-    amount: "",
   });
 
   const initials = user?.name
     ? user.name.split(" ").map((w: string) => w[0]).join("").toUpperCase().slice(0, 2)
     : "U";
 
+  const handleScannedData = (rawData: string) => {
+    let upiId = "";
+    let name = "";
+    let amount = "";
+
+    try {
+      const parsed = JSON.parse(rawData);
+      upiId = parsed.upiId || parsed.pa || "";
+      name = parsed.name || parsed.pn || "";
+      amount = parsed.amount || parsed.am || "";
+    } catch {
+      // Plain string — treat as UPI ID
+      upiId = rawData.trim();
+    }
+
+    if (!upiId) {
+      Alert.alert("Invalid QR", "This doesn't look like a payment QR code. Try again.", [
+        { text: "OK" },
+      ]);
+      return;
+    }
+
+    Alert.alert(
+      "Pay via QR",
+      `Sending to:\n${name ? `${name}\n` : ""}UPI: ${upiId}${amount ? `\nAmount: ₹${amount}` : ""}`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Proceed to Pay",
+          onPress: () =>
+            router.replace({
+              pathname: "/send-money",
+              params: { prefillUpi: upiId, prefillName: name, prefillAmount: amount },
+            }),
+        },
+      ]
+    );
+  };
+
+  const handleManualPay = () => {
+    const id = manualUpi.trim();
+    if (!id) return;
+    router.replace({ pathname: "/send-money", params: { prefillUpi: id } });
+  };
+
   return (
-    <View style={[styles.container, { paddingTop: topPad }]}>
+    <View style={[styles.root, { paddingTop: topPad }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn}>
+        <TouchableOpacity onPress={() => router.back()}>
           <Ionicons name="close" size={26} color="white" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>QR Code</Text>
-        {activeTab === "scan" && Platform.OS !== "web" ? (
-          <TouchableOpacity style={styles.torchBtn} onPress={() => setTorch(!torch)}>
-            <Ionicons name={torch ? "flash" : "flash-outline"} size={22} color="white" />
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
+        <Text style={styles.headerTitle}>QR & Pay</Text>
+        <View style={{ width: 30 }} />
       </View>
 
-      {/* Tab Bar */}
-      <View style={styles.tabBar}>
-        {(["my-qr", "scan"] as Tab[]).map((tab) => (
+      {/* Tabs */}
+      <View style={styles.tabRow}>
+        {(["my-qr", "scan"] as Tab[]).map((t) => (
           <TouchableOpacity
-            key={tab}
-            style={[styles.tab, activeTab === tab && styles.tabActive]}
-            onPress={() => { setActiveTab(tab); setScanned(false); }}
+            key={t}
+            style={[styles.tab, activeTab === t && styles.tabActive]}
+            onPress={() => setActiveTab(t)}
           >
             <Ionicons
-              name={tab === "my-qr" ? "qr-code-outline" : "scan-outline"}
+              name={t === "my-qr" ? "qr-code" : "scan"}
               size={16}
-              color={activeTab === tab ? "white" : Colors.textSecondary}
-              style={{ marginRight: 6 }}
+              color={activeTab === t ? "white" : Colors.textSecondary}
             />
-            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-              {tab === "my-qr" ? "My QR Code" : "Scan & Pay"}
+            <Text style={[styles.tabTxt, activeTab === t && styles.tabTxtActive]}>
+              {t === "my-qr" ? "My QR Code" : "Scan & Pay"}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {/* Content */}
-      <View style={styles.content}>
-        {activeTab === "my-qr" ? (
-          <View style={styles.myQrSection}>
-            <Text style={styles.qrTitle}>Scan to pay me</Text>
-            <Text style={styles.qrSubtitle}>Works with any UPI payment app</Text>
+      {/* Body */}
+      {activeTab === "my-qr" ? (
+        <View style={styles.myQrBody}>
+          <Text style={styles.qrTitle}>Scan to pay me instantly</Text>
+          <Text style={styles.qrSub}>Works with all UPI apps · Phonepe, GPay, Paytm</Text>
 
-            <View style={styles.qrCard}>
-              <View style={styles.qrWrapper}>
-                <QRCode
-                  value={qrData}
-                  size={Math.min(SCREEN_W - 120, 220)}
-                  color="#1a0533"
-                  backgroundColor="white"
-                  logo={undefined}
-                />
+          <View style={styles.qrCard}>
+            <View style={styles.qrInner}>
+              <QRCode
+                value={qrPayload}
+                size={Math.min(SCREEN_W - 140, 210)}
+                color="#160B30"
+                backgroundColor="white"
+              />
+            </View>
+
+            <View style={styles.qrMeta}>
+              <View style={styles.qrAvatar}>
+                <Text style={styles.qrAvatarTxt}>{initials}</Text>
               </View>
-
-              <View style={styles.qrUserRow}>
-                <View style={styles.qrAvatar}>
-                  <Text style={styles.qrAvatarText}>{initials}</Text>
-                </View>
-                <View>
-                  <Text style={styles.qrUserName}>{user?.name || user?.phone}</Text>
-                  <Text style={styles.qrUserUpi}>{user?.upiId}</Text>
-                </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.qrName}>{user?.name || user?.phone}</Text>
+                <Text style={styles.qrUpi}>{user?.upiId}</Text>
               </View>
-
-              <View style={styles.qrBadgeRow}>
-                <View style={styles.qrBadge}>
-                  <Text style={styles.qrBadgePe}>Pe</Text>
-                  <Text style={styles.qrBadgeLabel}>Phone Pay</Text>
-                </View>
-                <Text style={styles.upiVerified}>✓ UPI Verified</Text>
+              <View style={styles.verifiedTag}>
+                <Ionicons name="shield-checkmark" size={12} color={Colors.success} />
+                <Text style={styles.verifiedTxt}>Verified</Text>
               </View>
             </View>
 
-            <View style={styles.upiDisplay}>
-              <Ionicons name="qr-code-outline" size={16} color={Colors.textSecondary} />
-              <Text style={styles.upiIdText}>{user?.upiId}</Text>
+            <View style={styles.qrBrandRow}>
+              <View style={styles.peBadge}>
+                <Text style={styles.peBadgeTxt}>Pe</Text>
+              </View>
+              <Text style={styles.peBadgeLabel}>Phone Pay · Powered by UPI</Text>
+            </View>
+          </View>
+
+          <View style={styles.upiCopy}>
+            <Ionicons name="card-outline" size={16} color={Colors.textSecondary} />
+            <Text style={styles.upiCopyTxt} numberOfLines={1}>{user?.upiId}</Text>
+            <TouchableOpacity
+              style={styles.copyBtn}
+              onPress={() => Alert.alert("Copied", `UPI ID copied: ${user?.upiId}`)}
+            >
+              <Ionicons name="copy-outline" size={16} color={Colors.primaryLight} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.scanBody}>
+          {Platform.OS !== "web" ? (
+            <ScannerView onScanned={handleScannedData} />
+          ) : (
+            /* Web fallback */
+            <View style={styles.webFallback}>
+              <View style={styles.wfIconBg}>
+                <Ionicons name="scan-outline" size={52} color={Colors.primaryLight} />
+              </View>
+              <Text style={styles.wfTitle}>Scan QR on Mobile App</Text>
+              <Text style={styles.wfSub}>
+                Camera scanning works on your phone.{"\n"}
+                Enter a UPI ID directly to pay:
+              </Text>
+              <View style={styles.wfInput}>
+                <Ionicons name="card-outline" size={18} color={Colors.textSecondary} />
+                <TextInput
+                  style={styles.wfInputText}
+                  placeholder="e.g. 9876543210@phonepay"
+                  placeholderTextColor={Colors.textTertiary}
+                  value={manualUpi}
+                  onChangeText={setManualUpi}
+                  autoCapitalize="none"
+                  onSubmitEditing={handleManualPay}
+                  returnKeyType="go"
+                />
+              </View>
               <TouchableOpacity
-                onPress={() => Alert.alert("Copied!", "UPI ID copied to clipboard")}
-                style={styles.copyBtn}
+                style={[styles.wfBtn, !manualUpi.trim() && { opacity: 0.45 }]}
+                onPress={handleManualPay}
+                disabled={!manualUpi.trim()}
               >
-                <Ionicons name="copy-outline" size={16} color={Colors.primaryLight} />
+                <Ionicons name="send" size={18} color="white" />
+                <Text style={styles.wfBtnTxt}>Pay via UPI ID</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        ) : (
-          /* SCAN TAB */
-          <View style={styles.scanSection}>
-            {Platform.OS === "web" ? (
-              <WebScanFallback />
-            ) : hasPermission === null ? (
-              <View style={styles.permissionBox}>
-                <ActivityIndicator color={Colors.primary} size="large" />
-                <Text style={styles.permissionText}>Requesting camera access...</Text>
-              </View>
-            ) : hasPermission === false ? (
-              <View style={styles.permissionBox}>
-                <Ionicons name="camera-outline" size={64} color={Colors.textTertiary} />
-                <Text style={styles.permissionTitle}>Camera Permission Needed</Text>
-                <Text style={styles.permissionText}>
-                  Allow camera access to scan QR codes and pay instantly
-                </Text>
-                <TouchableOpacity style={styles.grantBtn} onPress={requestPermission}>
-                  <Text style={styles.grantBtnText}>Grant Permission</Text>
-                </TouchableOpacity>
-              </View>
-            ) : BarcodeScanner ? (
-              <View style={styles.cameraBox}>
-                <BarcodeScanner
-                  style={StyleSheet.absoluteFill}
-                  onBarCodeScanned={scanned ? undefined : handleBarCodeScanned}
-                  barCodeTypes={["qr"]}
-                  // @ts-ignore
-                  enableTorch={torch}
-                />
-                {/* Scan overlay */}
-                <View style={styles.overlay}>
-                  <View style={styles.overlayTop} />
-                  <View style={styles.overlayMiddle}>
-                    <View style={styles.overlaySide} />
-                    <View style={styles.scanFrame}>
-                      <View style={[styles.corner, styles.cornerTL]} />
-                      <View style={[styles.corner, styles.cornerTR]} />
-                      <View style={[styles.corner, styles.cornerBL]} />
-                      <View style={[styles.corner, styles.cornerBR]} />
-                      {scanned && (
-                        <View style={styles.scannedBg}>
-                          <Ionicons name="checkmark-circle" size={56} color={Colors.success} />
-                        </View>
-                      )}
-                    </View>
-                    <View style={styles.overlaySide} />
-                  </View>
-                  <View style={styles.overlayBottom}>
-                    <Text style={styles.scanHint}>
-                      {scanned ? "QR code detected!" : "Align the QR code within the frame"}
-                    </Text>
-                    {scanned && (
-                      <TouchableOpacity
-                        style={styles.rescanBtn}
-                        onPress={() => setScanned(false)}
-                      >
-                        <Text style={styles.rescanText}>Scan Again</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
-              </View>
-            ) : (
-              <WebScanFallback />
-            )}
-          </View>
-        )}
-      </View>
-    </View>
-  );
-}
-
-function WebScanFallback() {
-  const [upiId, setUpiId] = useState("");
-
-  const handlePay = () => {
-    if (!upiId.trim()) {
-      Alert.alert("Enter UPI ID", "Please enter a valid UPI ID to pay");
-      return;
-    }
-    router.replace({
-      pathname: "/send-money",
-      params: { prefillUpi: upiId.trim() },
-    });
-  };
-
-  return (
-    <View style={fb.container}>
-      <Ionicons name="qr-code-outline" size={72} color={Colors.primary} />
-      <Text style={fb.title}>Scan QR Code</Text>
-      <Text style={fb.subtitle}>
-        Camera scanning works on the mobile app.{"\n"}
-        Enter a UPI ID to pay directly:
-      </Text>
-      <View style={fb.inputRow}>
-        <Ionicons name="card-outline" size={20} color={Colors.textSecondary} />
-        <View>
-          {/* @ts-ignore */}
-          <input
-            placeholder="Enter UPI ID (e.g. 9876543210@phonepay)"
-            style={{
-              background: "transparent", border: "none", outline: "none",
-              color: "white", fontSize: 15, fontFamily: "inherit",
-              width: "100%",
-            }}
-            value={upiId}
-            onChange={(e: any) => setUpiId(e.target.value)}
-          />
+          )}
         </View>
-      </View>
-      <TouchableOpacity style={fb.btn} onPress={handlePay}>
-        <Text style={fb.btnText}>Pay via UPI ID</Text>
-      </TouchableOpacity>
+      )}
     </View>
   );
 }
 
-const fb = StyleSheet.create({
-  container: { alignItems: "center", paddingTop: 60, paddingHorizontal: 24, gap: 16 },
-  title: { fontSize: 22, fontFamily: "Inter_700Bold", color: "white" },
-  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 22 },
-  inputRow: {
-    flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: Colors.backgroundCard, borderRadius: 14, padding: 14,
-    borderWidth: 1.5, borderColor: Colors.border, width: "100%",
+const ss = StyleSheet.create({
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 16 },
+  permTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: "white", textAlign: "center" },
+  hint: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 22 },
+  grantBtn: {
+    flexDirection: "row", alignItems: "center", gap: 10,
+    backgroundColor: Colors.primary, borderRadius: 14, paddingHorizontal: 24, paddingVertical: 14,
   },
-  btn: {
-    backgroundColor: Colors.primary, borderRadius: 14, paddingHorizontal: 28, paddingVertical: 14,
+  grantText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "white" },
+  overlayTop: { height: (Dimensions.get("window").height - FRAME_SIZE) / 2 - 40, backgroundColor: "rgba(0,0,0,0.65)" },
+  overlayRow: { flexDirection: "row", height: FRAME_SIZE },
+  overlaySide: { flex: 1, backgroundColor: "rgba(0,0,0,0.65)" },
+  overlayBottom: { flex: 1, backgroundColor: "rgba(0,0,0,0.65)", alignItems: "center", paddingTop: 28, gap: 14 },
+  frame: { width: FRAME_SIZE, height: FRAME_SIZE, position: "relative" },
+  corner: { position: "absolute", width: 28, height: 28, borderColor: Colors.primary, borderWidth: 4 },
+  tl: { top: 0, left: 0, borderBottomWidth: 0, borderRightWidth: 0, borderTopLeftRadius: 8 },
+  tr: { top: 0, right: 0, borderBottomWidth: 0, borderLeftWidth: 0, borderTopRightRadius: 8 },
+  bl: { bottom: 0, left: 0, borderTopWidth: 0, borderRightWidth: 0, borderBottomLeftRadius: 8 },
+  br: { bottom: 0, right: 0, borderTopWidth: 0, borderLeftWidth: 0, borderBottomRightRadius: 8 },
+  scanLine: {
+    position: "absolute", left: 0, right: 0, height: 2,
+    backgroundColor: Colors.primary, top: "50%", opacity: 0.8,
   },
-  btnText: { color: "white", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  scanText: { fontSize: 15, fontFamily: "Inter_500Medium", color: "white", textAlign: "center", paddingHorizontal: 20 },
+  rescanBtn: { backgroundColor: Colors.primary, borderRadius: 20, paddingHorizontal: 22, paddingVertical: 10 },
+  rescanText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "white" },
+  torchBtn: {
+    position: "absolute", top: 16, right: 16,
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center",
+  },
 });
 
-const FRAME_SIZE = Math.min(SCREEN_W * 0.7, 260);
-
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  root: { flex: 1, backgroundColor: Colors.background },
   header: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    paddingHorizontal: 16, paddingVertical: 14,
+    paddingHorizontal: 18, paddingVertical: 14,
   },
-  closeBtn: { padding: 4 },
-  torchBtn: { padding: 4 },
   headerTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: "white" },
-
-  tabBar: {
-    flexDirection: "row", marginHorizontal: 16, marginBottom: 20,
+  tabRow: {
+    flexDirection: "row", marginHorizontal: 16, marginBottom: 18,
     backgroundColor: Colors.backgroundCard, borderRadius: 14, padding: 4,
   },
-  tab: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 10, flexDirection: "row", justifyContent: "center" },
+  tab: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, borderRadius: 10 },
   tabActive: { backgroundColor: Colors.primary },
-  tabText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
-  tabTextActive: { color: "white" },
+  tabTxt: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary },
+  tabTxtActive: { color: "white" },
 
-  content: { flex: 1 },
+  myQrBody: { flex: 1, paddingHorizontal: 20, gap: 14, alignItems: "center" },
+  qrTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: "white" },
+  qrSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center" },
 
-  // My QR tab
-  myQrSection: { alignItems: "center", paddingHorizontal: 20, gap: 14 },
-  qrTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "white" },
-  qrSubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
   qrCard: {
     backgroundColor: "white", borderRadius: 24, padding: 20,
-    alignItems: "center", gap: 16, width: "100%",
+    width: "100%", alignItems: "center", gap: 14,
     shadowColor: Colors.primary, shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35, shadowRadius: 20, elevation: 12,
+    shadowOpacity: 0.3, shadowRadius: 24, elevation: 14,
   },
-  qrWrapper: { padding: 8, backgroundColor: "white", borderRadius: 12 },
-  qrUserRow: { flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "flex-start" },
+  qrInner: { padding: 10, backgroundColor: "white", borderRadius: 12 },
+
+  qrMeta: { flexDirection: "row", alignItems: "center", gap: 12, width: "100%" },
   qrAvatar: {
-    width: 40, height: 40, borderRadius: 20,
+    width: 42, height: 42, borderRadius: 21,
     backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center",
   },
-  qrAvatarText: { fontSize: 16, fontFamily: "Inter_700Bold", color: "white" },
-  qrUserName: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "#1a0533" },
-  qrUserUpi: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#666" },
-  qrBadgeRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", width: "100%" },
-  qrBadge: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: `${Colors.primary}15`, borderRadius: 20,
-    paddingHorizontal: 12, paddingVertical: 5,
+  qrAvatarTxt: { fontSize: 16, fontFamily: "Inter_700Bold", color: "white" },
+  qrName: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#160B30" },
+  qrUpi: { fontSize: 11, fontFamily: "Inter_400Regular", color: "#666" },
+  verifiedTag: { flexDirection: "row", alignItems: "center", gap: 3 },
+  verifiedTxt: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.success },
+
+  qrBrandRow: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start" },
+  peBadge: {
+    backgroundColor: Colors.primary, borderRadius: 6,
+    paddingHorizontal: 8, paddingVertical: 3,
   },
-  qrBadgePe: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.primary },
-  qrBadgeLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.primary },
-  upiVerified: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.success },
-  upiDisplay: {
-    flexDirection: "row", alignItems: "center", gap: 10,
+  peBadgeTxt: { fontSize: 13, fontFamily: "Inter_700Bold", color: "white" },
+  peBadgeLabel: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#888" },
+
+  upiCopy: {
+    flexDirection: "row", alignItems: "center", gap: 10, width: "100%",
     backgroundColor: Colors.backgroundCard, borderRadius: 12,
-    paddingHorizontal: 14, paddingVertical: 12, width: "100%",
-    borderWidth: 1, borderColor: Colors.border,
+    paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: Colors.border,
   },
-  upiIdText: { flex: 1, fontSize: 14, fontFamily: "Inter_500Medium", color: "white" },
+  upiCopyTxt: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", color: "white" },
   copyBtn: { padding: 4 },
 
-  // Scan tab
-  scanSection: { flex: 1 },
-  cameraBox: { flex: 1, position: "relative" },
-  overlay: { ...StyleSheet.absoluteFillObject, flexDirection: "column" },
-  overlayTop: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)" },
-  overlayMiddle: { flexDirection: "row", height: FRAME_SIZE },
-  overlaySide: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)" },
-  overlayBottom: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", paddingTop: 24, gap: 16 },
-  scanFrame: {
-    width: FRAME_SIZE, height: FRAME_SIZE,
-    position: "relative", alignItems: "center", justifyContent: "center",
-  },
-  corner: { position: "absolute", width: 32, height: 32, borderColor: Colors.primary, borderWidth: 3.5 },
-  cornerTL: { top: 0, left: 0, borderBottomWidth: 0, borderRightWidth: 0, borderTopLeftRadius: 10 },
-  cornerTR: { top: 0, right: 0, borderBottomWidth: 0, borderLeftWidth: 0, borderTopRightRadius: 10 },
-  cornerBL: { bottom: 0, left: 0, borderTopWidth: 0, borderRightWidth: 0, borderBottomLeftRadius: 10 },
-  cornerBR: { bottom: 0, right: 0, borderTopWidth: 0, borderLeftWidth: 0, borderBottomRightRadius: 10 },
-  scannedBg: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center", borderRadius: 8,
-  },
-  scanHint: { fontSize: 16, fontFamily: "Inter_500Medium", color: "white", textAlign: "center" },
-  rescanBtn: {
-    backgroundColor: Colors.primary, borderRadius: 20,
-    paddingHorizontal: 24, paddingVertical: 10,
-  },
-  rescanText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "white" },
+  scanBody: { flex: 1, overflow: "hidden" },
 
-  permissionBox: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32, gap: 16 },
-  permissionTitle: { fontSize: 20, fontFamily: "Inter_700Bold", color: "white", textAlign: "center" },
-  permissionText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 22 },
-  grantBtn: {
-    backgroundColor: Colors.primary, borderRadius: 14,
-    paddingHorizontal: 24, paddingVertical: 14, marginTop: 8,
+  webFallback: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 18 },
+  wfIconBg: {
+    width: 100, height: 100, borderRadius: 30,
+    backgroundColor: Colors.iconBg, alignItems: "center", justifyContent: "center",
   },
-  grantBtnText: { color: "white", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  wfTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: "white" },
+  wfSub: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, textAlign: "center", lineHeight: 22 },
+  wfInput: {
+    flexDirection: "row", alignItems: "center", gap: 12, width: "100%",
+    backgroundColor: Colors.backgroundCard, borderRadius: 14,
+    paddingHorizontal: 14, paddingVertical: 14,
+    borderWidth: 1.5, borderColor: Colors.border,
+  },
+  wfInputText: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: "white" },
+  wfBtn: {
+    flexDirection: "row", alignItems: "center", gap: 10,
+    backgroundColor: Colors.primary, borderRadius: 14,
+    paddingHorizontal: 28, paddingVertical: 16, width: "100%", justifyContent: "center",
+  },
+  wfBtnTxt: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "white" },
 });

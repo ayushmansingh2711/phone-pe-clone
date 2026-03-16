@@ -9,11 +9,10 @@ import {
   Platform,
   ActivityIndicator,
   Dimensions,
-  Image,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { useSelector, useDispatch } from "react-redux";
 import { RootState } from "@/store";
 import { Colors } from "@/constants/colors";
