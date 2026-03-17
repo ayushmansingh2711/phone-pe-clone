@@ -1,19 +1,20 @@
 import { Router } from "express";
 import { db, usersTable, walletsTable, transactionsTable, notificationsTable, paymentRequestsTable } from "@workspace/db";
-import { eq, and, or } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { authMiddleware, AuthRequest } from "../middlewares/auth.js";
 import { generateId } from "../lib/auth.js";
 
 const router = Router();
 
 async function simulatePayment(amount: number): Promise<boolean> {
-  await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
-  return Math.random() > 0.05;
+  await new Promise(resolve => setTimeout(resolve, 600 + Math.random() * 900));
+  return Math.random() > 0.05; // 95% success
 }
 
+// POST /payments/send — works with internal Phone Pay users AND external UPI IDs
 router.post("/send", authMiddleware, async (req: AuthRequest, res) => {
   try {
-    const { recipientUpiId, recipientPhone, amount, note, paymentSource } = req.body;
+    const { recipientUpiId, recipientPhone, amount, note } = req.body;
 
     if (!amount || amount <= 0) {
       res.status(400).json({ error: "Bad Request", message: "Invalid amount" });
@@ -27,26 +28,25 @@ router.post("/send", authMiddleware, async (req: AuthRequest, res) => {
 
     const sender = req.user!;
 
-    let recipients = await db.select().from(usersTable)
-      .where(
-        recipientUpiId
-          ? eq(usersTable.upiId, recipientUpiId)
-          : eq(usersTable.phone, recipientPhone)
-      ).limit(1);
-
-    if (!recipients[0]) {
-      res.status(404).json({ error: "Not Found", message: "Recipient not found" });
-      return;
+    // Try to find internal recipient
+    let recipient: any = null;
+    if (recipientUpiId) {
+      const rows = await db.select().from(usersTable).where(eq(usersTable.upiId, recipientUpiId)).limit(1);
+      recipient = rows[0] || null;
+    } else if (recipientPhone) {
+      const cleaned = recipientPhone.replace(/\D/g, "").slice(-10);
+      const rows = await db.select().from(usersTable).where(eq(usersTable.phone, cleaned)).limit(1);
+      recipient = rows[0] || null;
     }
-    const recipient = recipients[0];
 
-    if (recipient.id === sender.id) {
+    // Block self-payment
+    if (recipient && recipient.id === sender.id) {
       res.status(400).json({ error: "Bad Request", message: "Cannot send money to yourself" });
       return;
     }
 
-    const senderWallets = await db.select().from(walletsTable)
-      .where(eq(walletsTable.userId, sender.id)).limit(1);
+    // Check sender balance
+    const senderWallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, sender.id)).limit(1);
     const senderWallet = senderWallets[0];
 
     if (!senderWallet || parseFloat(senderWallet.balance) < amount) {
@@ -58,43 +58,36 @@ router.post("/send", authMiddleware, async (req: AuthRequest, res) => {
     const status = paymentSuccess ? "success" : "failed";
     const transactionId = generateId();
 
+    // Determine final display info for the counterparty
+    const finalUpiId = recipientUpiId || (recipient?.upiId) || (recipientPhone ? `${recipientPhone}@phonepay` : "external@upi");
+    const finalName = recipient?.name || null;
+    const finalPhone = recipient?.phone || recipientPhone || null;
+    const finalId = recipient?.id || null;
+
     if (paymentSuccess) {
+      // Debit sender
       const newSenderBalance = parseFloat(senderWallet.balance) - amount;
       await db.update(walletsTable)
         .set({ balance: newSenderBalance.toFixed(2), updatedAt: new Date() })
         .where(eq(walletsTable.userId, sender.id));
 
-      const recipientWallets = await db.select().from(walletsTable)
-        .where(eq(walletsTable.userId, recipient.id)).limit(1);
-      if (recipientWallets[0]) {
-        const newRecipientBalance = parseFloat(recipientWallets[0].balance) + amount;
-        await db.update(walletsTable)
-          .set({ balance: newRecipientBalance.toFixed(2), updatedAt: new Date() })
-          .where(eq(walletsTable.userId, recipient.id));
-      }
+      // Credit internal recipient if they exist
+      if (recipient) {
+        const recipientWallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, recipient.id)).limit(1);
+        if (recipientWallets[0]) {
+          const newRecipientBalance = parseFloat(recipientWallets[0].balance) + amount;
+          await db.update(walletsTable)
+            .set({ balance: newRecipientBalance.toFixed(2), updatedAt: new Date() })
+            .where(eq(walletsTable.userId, recipient.id));
+        }
 
-      await db.insert(transactionsTable).values([
-        {
-          id: transactionId,
-          type: "sent",
-          status: "success",
-          amount: amount.toFixed(2),
-          note,
-          senderId: sender.id,
-          senderName: sender.name,
-          senderPhone: sender.phone,
-          senderUpiId: sender.upiId,
-          recipientId: recipient.id,
-          recipientName: recipient.name,
-          recipientPhone: recipient.phone,
-          recipientUpiId: recipient.upiId,
-        },
-        {
+        // "Received" record for internal recipient
+        await db.insert(transactionsTable).values({
           id: generateId(),
           type: "received",
           status: "success",
           amount: amount.toFixed(2),
-          note,
+          note: note || null,
           senderId: sender.id,
           senderName: sender.name,
           senderPhone: sender.phone,
@@ -103,42 +96,59 @@ router.post("/send", authMiddleware, async (req: AuthRequest, res) => {
           recipientName: recipient.name,
           recipientPhone: recipient.phone,
           recipientUpiId: recipient.upiId,
-        },
-      ]);
+        });
 
-      await db.insert(notificationsTable).values([
-        {
-          id: generateId(),
-          userId: sender.id,
-          type: "payment_sent",
-          title: "Payment Sent",
-          body: `₹${amount.toLocaleString("en-IN")} sent to ${recipient.name || recipient.phone}`,
-          isRead: false,
-        },
-        {
+        await db.insert(notificationsTable).values({
           id: generateId(),
           userId: recipient.id,
           type: "payment_received",
           title: "Payment Received",
           body: `₹${amount.toLocaleString("en-IN")} received from ${sender.name || sender.phone}`,
           isRead: false,
-        },
-      ]);
+        });
+      }
+
+      // "Sent" record for sender
+      await db.insert(transactionsTable).values({
+        id: transactionId,
+        type: "sent",
+        status: "success",
+        amount: amount.toFixed(2),
+        note: note || null,
+        senderId: sender.id,
+        senderName: sender.name,
+        senderPhone: sender.phone,
+        senderUpiId: sender.upiId,
+        recipientId: finalId,
+        recipientName: finalName,
+        recipientPhone: finalPhone,
+        recipientUpiId: finalUpiId,
+      });
+
+      await db.insert(notificationsTable).values({
+        id: generateId(),
+        userId: sender.id,
+        type: "payment_sent",
+        title: "Payment Sent",
+        body: `₹${amount.toLocaleString("en-IN")} sent to ${finalName || finalPhone || finalUpiId}`,
+        isRead: false,
+      });
     } else {
+      // Failed transaction record
       await db.insert(transactionsTable).values({
         id: transactionId,
         type: "sent",
         status: "failed",
         amount: amount.toFixed(2),
-        note,
+        note: note || null,
         senderId: sender.id,
         senderName: sender.name,
         senderPhone: sender.phone,
         senderUpiId: sender.upiId,
-        recipientId: recipient.id,
-        recipientName: recipient.name,
-        recipientPhone: recipient.phone,
-        recipientUpiId: recipient.upiId,
+        recipientId: finalId,
+        recipientName: finalName,
+        recipientPhone: finalPhone,
+        recipientUpiId: finalUpiId,
       });
 
       await db.insert(notificationsTable).values({
@@ -146,7 +156,7 @@ router.post("/send", authMiddleware, async (req: AuthRequest, res) => {
         userId: sender.id,
         type: "payment_failed",
         title: "Payment Failed",
-        body: `Payment of ₹${amount.toLocaleString("en-IN")} to ${recipient.name || recipient.phone} failed`,
+        body: `Payment of ₹${amount.toLocaleString("en-IN")} to ${finalName || finalPhone || finalUpiId} failed`,
         isRead: false,
       });
     }
@@ -156,8 +166,9 @@ router.post("/send", authMiddleware, async (req: AuthRequest, res) => {
       transactionId,
       status,
       amount,
-      recipientName: recipient.name || recipient.phone,
-      note,
+      recipientName: finalName || finalPhone || finalUpiId,
+      recipientUpiId: finalUpiId,
+      note: note || null,
       timestamp: new Date().toISOString(),
       message: paymentSuccess ? "Payment successful" : "Payment failed. Please try again.",
     });
@@ -167,6 +178,7 @@ router.post("/send", authMiddleware, async (req: AuthRequest, res) => {
   }
 });
 
+// POST /payments/request
 router.post("/request", authMiddleware, async (req: AuthRequest, res) => {
   try {
     const { fromUpiId, fromPhone, amount, note } = req.body;
@@ -178,16 +190,20 @@ router.post("/request", authMiddleware, async (req: AuthRequest, res) => {
 
     const requester = req.user!;
 
-    let targets = await db.select().from(usersTable)
-      .where(
-        fromUpiId ? eq(usersTable.upiId, fromUpiId) : eq(usersTable.phone, fromPhone)
-      ).limit(1);
+    let target: any = null;
+    if (fromUpiId) {
+      const rows = await db.select().from(usersTable).where(eq(usersTable.upiId, fromUpiId)).limit(1);
+      target = rows[0] || null;
+    } else if (fromPhone) {
+      const cleaned = fromPhone.replace(/\D/g, "").slice(-10);
+      const rows = await db.select().from(usersTable).where(eq(usersTable.phone, cleaned)).limit(1);
+      target = rows[0] || null;
+    }
 
-    if (!targets[0]) {
+    if (!target) {
       res.status(404).json({ error: "Not Found", message: "User not found" });
       return;
     }
-    const target = targets[0];
 
     const requestId = generateId();
     await db.insert(paymentRequestsTable).values({
@@ -223,6 +239,7 @@ router.post("/request", authMiddleware, async (req: AuthRequest, res) => {
   }
 });
 
+// POST /payments/request/:requestId/respond
 router.post("/request/:requestId/respond", authMiddleware, async (req: AuthRequest, res) => {
   try {
     const { requestId } = req.params;
@@ -240,8 +257,7 @@ router.post("/request/:requestId/respond", authMiddleware, async (req: AuthReque
     const request = requests[0];
 
     if (action === "reject") {
-      await db.update(paymentRequestsTable)
-        .set({ status: "rejected", updatedAt: new Date() })
+      await db.update(paymentRequestsTable).set({ status: "rejected", updatedAt: new Date() })
         .where(eq(paymentRequestsTable.id, requestId));
 
       await db.insert(notificationsTable).values({
@@ -253,19 +269,12 @@ router.post("/request/:requestId/respond", authMiddleware, async (req: AuthReque
         isRead: false,
       });
 
-      res.json({
-        success: false,
-        status: "failed",
-        amount: parseFloat(request.amount),
-        timestamp: new Date().toISOString(),
-        message: "Payment request rejected",
-      });
+      res.json({ success: false, status: "failed", message: "Payment request rejected" });
       return;
     }
 
     const amount = parseFloat(request.amount);
-    const senderWallets = await db.select().from(walletsTable)
-      .where(eq(walletsTable.userId, req.userId!)).limit(1);
+    const senderWallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!)).limit(1);
 
     if (!senderWallets[0] || parseFloat(senderWallets[0].balance) < amount) {
       res.status(400).json({ error: "Bad Request", message: "Insufficient balance" });
@@ -280,16 +289,14 @@ router.post("/request/:requestId/respond", authMiddleware, async (req: AuthReque
       await db.update(walletsTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() })
         .where(eq(walletsTable.userId, req.userId!));
 
-      const recipientWallets = await db.select().from(walletsTable)
-        .where(eq(walletsTable.userId, request.toUserId)).limit(1);
+      const recipientWallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, request.toUserId)).limit(1);
       if (recipientWallets[0]) {
         const newRecipientBal = parseFloat(recipientWallets[0].balance) + amount;
         await db.update(walletsTable).set({ balance: newRecipientBal.toFixed(2), updatedAt: new Date() })
           .where(eq(walletsTable.userId, request.toUserId));
       }
 
-      await db.update(paymentRequestsTable)
-        .set({ status: "accepted", updatedAt: new Date() })
+      await db.update(paymentRequestsTable).set({ status: "accepted", updatedAt: new Date() })
         .where(eq(paymentRequestsTable.id, requestId));
 
       await db.insert(notificationsTable).values({
@@ -315,24 +322,20 @@ router.post("/request/:requestId/respond", authMiddleware, async (req: AuthReque
   }
 });
 
+// GET /payments/requests
 router.get("/requests", authMiddleware, async (req: AuthRequest, res) => {
   try {
     const requests = await db.select().from(paymentRequestsTable)
-      .where(and(
-        eq(paymentRequestsTable.fromUserId, req.userId!),
-        eq(paymentRequestsTable.status, "pending")
-      ))
+      .where(and(eq(paymentRequestsTable.fromUserId, req.userId!), eq(paymentRequestsTable.status, "pending")))
       .orderBy(paymentRequestsTable.createdAt);
 
     const enriched = await Promise.all(requests.map(async (r) => {
       const toUsers = await db.select().from(usersTable).where(eq(usersTable.id, r.toUserId)).limit(1);
       const fromUsers = await db.select().from(usersTable).where(eq(usersTable.id, r.fromUserId)).limit(1);
-      const to = toUsers[0];
-      const from = fromUsers[0];
       return {
         id: r.id,
-        fromUser: { id: from?.id, name: from?.name, phone: from?.phone, upiId: from?.upiId },
-        toUser: { id: to?.id, name: to?.name, phone: to?.phone, upiId: to?.upiId },
+        fromUser: fromUsers[0] ? { id: fromUsers[0].id, name: fromUsers[0].name, phone: fromUsers[0].phone, upiId: fromUsers[0].upiId } : null,
+        toUser: toUsers[0] ? { id: toUsers[0].id, name: toUsers[0].name, phone: toUsers[0].phone, upiId: toUsers[0].upiId } : null,
         amount: parseFloat(r.amount),
         note: r.note,
         status: r.status,

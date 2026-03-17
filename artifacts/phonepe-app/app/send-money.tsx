@@ -9,68 +9,134 @@ import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/colors";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { useSelector } from "react-redux";
+import { useSelector, useDispatch } from "react-redux";
 import { RootState } from "@/store";
+import { prependTransaction } from "@/store/transactionSlice";
 
-const QUICK_AMOUNTS = [100, 200, 500, 1000, 2000, 5000];
+const QUICK_AMOUNTS = [50, 100, 200, 500, 1000, 2000, 5000];
+
+function isValidUpi(s: string) {
+  return s.includes("@") && s.length > 3;
+}
+function isValidPhone(s: string) {
+  return /^\d{10}$/.test(s.replace(/\s/g, ""));
+}
+function formatPhone(s: string) {
+  return s.replace(/\D/g, "").slice(-10);
+}
+
+type RecipientInfo = {
+  upiId: string;
+  name?: string;
+  phone?: string;
+  isExternal?: boolean;
+  isPhonePay?: boolean;
+};
 
 export default function SendMoneyScreen() {
   const insets = useSafeAreaInsets();
+  const dispatch = useDispatch();
   const { refreshBalance } = useAuth();
   const { balance } = useSelector((state: RootState) => state.wallet);
   const { prefillUpi, prefillName, prefillAmount } = useLocalSearchParams<{
     prefillUpi?: string; prefillName?: string; prefillAmount?: string;
   }>();
 
-  const [recipient, setRecipient] = useState(prefillUpi || "");
+  const [query, setQuery] = useState(prefillUpi || "");
   const [amount, setAmount] = useState(prefillAmount || "");
   const [note, setNote] = useState("");
-  const [recipientInfo, setRecipientInfo] = useState<any>(
-    prefillUpi && prefillName ? { upiId: prefillUpi, name: prefillName, phone: "" } : null
+  const [recipient, setRecipient] = useState<RecipientInfo | null>(
+    prefillUpi && prefillName ? { upiId: prefillUpi, name: prefillName, isExternal: !prefillUpi.endsWith("@phonepay") } : null
   );
   const [searching, setSearching] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [step, setStep] = useState<"recipient" | "amount">(
-    prefillUpi && prefillName ? "amount" : "recipient"
+  const [step, setStep] = useState<"find" | "pay">(
+    prefillUpi && prefillName ? "pay" : "find"
   );
   const inputRef = useRef<TextInput>(null);
 
-  // Auto-search if prefill UPI comes from QR scan
+  // Auto-search when prefill has no name (from QR scan with only UPI ID)
   useEffect(() => {
     if (prefillUpi && !prefillName) {
-      searchRecipient(prefillUpi);
+      handleSearch(prefillUpi);
     }
   }, []);
 
-  const searchRecipient = async (query?: string) => {
-    const searchQuery = (query || recipient).trim();
-    if (!searchQuery) return;
+  const handleSearch = async (overrideQuery?: string) => {
+    const q = (overrideQuery || query).trim();
+    if (!q) return;
+
     setSearching(true);
     try {
-      const user = await api.users.search(searchQuery);
-      setRecipientInfo(user);
-      setStep("amount");
-    } catch {
+      // Normalise phone → 10 digits
+      const cleanedPhone = isValidPhone(q) ? formatPhone(q) : null;
+
+      // Try internal search first
+      const found = await api.users.search(q).catch(() => null);
+
+      if (found) {
+        setRecipient({
+          upiId: found.upiId,
+          name: found.name || found.phone,
+          phone: found.phone,
+          isPhonePay: true,
+          isExternal: false,
+        });
+        setStep("pay");
+        return;
+      }
+
+      // Not internal — handle as external UPI
+      if (isValidUpi(q)) {
+        // Known UPI ID — allow direct payment
+        setRecipient({ upiId: q, name: "", isExternal: true });
+        setStep("pay");
+        return;
+      }
+
+      if (cleanedPhone) {
+        // Phone number not registered — create an external UPI placeholder
+        const upiId = `${cleanedPhone}@phonepay`;
+        Alert.alert(
+          "New User",
+          `${cleanedPhone} is not on Phone Pay yet.\nWe'll send to ${upiId}.`,
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Pay Anyway",
+              onPress: () => {
+                setRecipient({ upiId, name: "", phone: cleanedPhone, isExternal: true });
+                setStep("pay");
+              },
+            },
+          ]
+        );
+        return;
+      }
+
       Alert.alert(
         "Not Found",
-        "No Phone Pay user found with this UPI ID or phone number.\n\nMake sure they are registered on Phone Pay.",
+        "No user found. Enter a valid:\n• Phone Pay UPI ID (e.g. 9876543210@phonepay)\n• Phone number\n• Any UPI ID (e.g. name@okicici)",
         [{ text: "OK" }]
       );
+    } catch {
+      Alert.alert("Error", "Could not search. Please check your connection.");
     } finally {
       setSearching(false);
     }
   };
 
   const handleSend = async () => {
+    if (!recipient) return;
     const amountNum = parseFloat(amount);
     if (!amountNum || amountNum <= 0) {
-      Alert.alert("Invalid Amount", "Please enter a valid amount");
+      Alert.alert("Invalid Amount", "Please enter a valid amount greater than ₹0");
       return;
     }
     if (amountNum > balance) {
       Alert.alert(
         "Insufficient Balance",
-        `Your wallet balance is ₹${balance.toLocaleString("en-IN")}.\nPlease add money first.`,
+        `Your balance is ₹${balance.toLocaleString("en-IN")}.\nPlease add money first.`,
         [
           { text: "Add Money", onPress: () => router.push("/add-money") },
           { text: "Cancel", style: "cancel" },
@@ -79,167 +145,197 @@ export default function SendMoneyScreen() {
       return;
     }
     if (amountNum > 100000) {
-      Alert.alert("Limit", "Maximum transaction limit is ₹1,00,000");
+      Alert.alert("Limit Exceeded", "Maximum single transaction limit is ₹1,00,000");
       return;
     }
 
     setIsLoading(true);
     try {
       const result = await api.payments.send({
-        recipientUpiId: recipientInfo?.upiId,
+        recipientUpiId: recipient.upiId,
         amount: amountNum,
         note: note.trim() || undefined,
       });
       await refreshBalance();
+
       router.replace({
         pathname: "/payment-result",
         params: {
           success: result.success ? "true" : "false",
           amount: amountNum.toString(),
-          recipientName: recipientInfo?.name || recipientInfo?.phone,
+          recipientName: recipient.name || recipient.phone || recipient.upiId,
+          recipientUpi: recipient.upiId,
           transactionId: result.transactionId || "",
           note: note.trim(),
         },
       });
-    } catch (error: any) {
-      Alert.alert("Payment Failed", error.message || "Something went wrong. Please try again.");
+    } catch (err: any) {
+      Alert.alert("Payment Failed", err.message || "Something went wrong. Please try again.");
     } finally {
       setIsLoading(false);
     }
   };
 
+  const recipientInitials = recipient?.name
+    ? recipient.name.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2)
+    : (recipient?.upiId?.[0] || "?").toUpperCase();
+
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      {/* Purple header bar */}
-      <View style={[styles.headerBar, { paddingTop: insets.top + 16 }]}>
-        <TouchableOpacity onPress={() => step === "amount" ? setStep("recipient") : router.back()}>
+      {/* Purple top bar */}
+      <View style={[styles.header, { paddingTop: insets.top + 14 }]}>
+        <TouchableOpacity
+          onPress={() => {
+            if (step === "pay") { setStep("find"); setRecipient(null); }
+            else router.back();
+          }}
+        >
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
+
         <Text style={styles.headerTitle}>
-          {step === "recipient" ? "Send Money" : `Pay ${recipientInfo?.name || recipientInfo?.phone || ""}`}
+          {step === "find" ? "Send Money" : `Pay ${recipient?.name || recipient?.phone || ""}`}
         </Text>
-        <View style={{ width: 24 }} />
+
+        {step === "find" ? (
+          <TouchableOpacity onPress={() => router.push("/scan-qr")}>
+            <Ionicons name="scan-outline" size={24} color="white" />
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 24 }} />
+        )}
       </View>
 
-      {/* Step indicator */}
-      <View style={styles.stepRow}>
+      {/* Steps indicator */}
+      <View style={styles.steps}>
         <View style={styles.stepItem}>
           <View style={[styles.stepDot, styles.stepDotActive]}>
-            <Ionicons name="person-outline" size={14} color="white" />
+            <Ionicons name="person" size={12} color="white" />
           </View>
-          <Text style={[styles.stepLabel, styles.stepLabelActive]}>Recipient</Text>
+          <Text style={[styles.stepTxt, styles.stepTxtActive]}>Recipient</Text>
         </View>
-        <View style={[styles.stepLine, step === "amount" && styles.stepLineActive]} />
+        <View style={[styles.stepLine, step === "pay" && styles.stepLineActive]} />
         <View style={styles.stepItem}>
-          <View style={[styles.stepDot, step === "amount" && styles.stepDotActive]}>
-            <Ionicons name="cash-outline" size={14} color={step === "amount" ? "white" : Colors.textTertiary} />
+          <View style={[styles.stepDot, step === "pay" && styles.stepDotActive]}>
+            <Ionicons name="cash" size={12} color={step === "pay" ? "white" : "rgba(255,255,255,0.4)"} />
           </View>
-          <Text style={[styles.stepLabel, step === "amount" && styles.stepLabelActive]}>Amount</Text>
+          <Text style={[styles.stepTxt, step === "pay" && styles.stepTxtActive]}>Amount & Pay</Text>
         </View>
       </View>
 
+      {/* White/dark body */}
       <ScrollView
-        style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
+        style={styles.body}
+        contentContainerStyle={styles.bodyContent}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        {step === "recipient" ? (
+        {step === "find" ? (
           /* ── STEP 1: Find recipient ── */
-          <View style={styles.card}>
-            <Text style={styles.fieldTitle}>Enter UPI ID or Mobile Number</Text>
+          <>
+            <Text style={styles.sectionLabel}>Search by Phone, UPI ID or Name</Text>
 
-            <View style={styles.searchBox}>
-              <Ionicons name="person-circle-outline" size={22} color={Colors.textSecondary} style={{ marginRight: 10 }} />
+            <View style={styles.inputRow}>
+              <Ionicons name="person-circle-outline" size={22} color={Colors.textSecondary} />
               <TextInput
                 ref={inputRef}
-                style={styles.searchInput}
-                placeholder="UPI ID or 10-digit phone"
+                style={styles.input}
+                placeholder="Phone number or UPI ID"
                 placeholderTextColor={Colors.textTertiary}
-                value={recipient}
-                onChangeText={setRecipient}
+                value={query}
+                onChangeText={setQuery}
                 autoCapitalize="none"
                 autoFocus
                 returnKeyType="search"
-                onSubmitEditing={() => searchRecipient()}
+                keyboardType="email-address"
+                onSubmitEditing={() => handleSearch()}
               />
-              {recipient.length > 0 && (
-                <TouchableOpacity onPress={() => setRecipient("")} style={{ padding: 4 }}>
-                  <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
+              {query.length > 0 && (
+                <TouchableOpacity onPress={() => setQuery("")}>
+                  <Ionicons name="close-circle" size={20} color={Colors.textTertiary} />
                 </TouchableOpacity>
               )}
             </View>
 
-            <TouchableOpacity
-              style={[styles.searchBtn, (!recipient.trim() || searching) && styles.searchBtnDisabled]}
-              onPress={() => searchRecipient()}
-              disabled={!recipient.trim() || searching}
-            >
-              {searching ? (
-                <ActivityIndicator color="white" size="small" />
-              ) : (
-                <>
-                  <Ionicons name="search" size={18} color="white" />
-                  <Text style={styles.searchBtnText}>Find & Verify</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <View style={styles.divider}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>OR</Text>
-              <View style={styles.dividerLine} />
+            {/* Format hints */}
+            <View style={styles.hintGrid}>
+              {[
+                { icon: "call-outline", txt: "9876543210" },
+                { icon: "card-outline", txt: "name@phonepay" },
+                { icon: "globe-outline", txt: "name@okicici · @ybl · @paytm" },
+                { icon: "scan-outline", txt: "Scan any UPI QR code" },
+              ].map((h) => (
+                <View key={h.txt} style={styles.hintRow}>
+                  <Ionicons name={h.icon as any} size={14} color={Colors.primary} />
+                  <Text style={styles.hintTxt}>{h.txt}</Text>
+                </View>
+              ))}
             </View>
 
-            <TouchableOpacity style={styles.qrScanBtn} onPress={() => router.push("/scan-qr")}>
-              <View style={styles.qrScanIcon}>
+            <TouchableOpacity
+              style={[styles.btn, (!query.trim() || searching) && styles.btnDim]}
+              onPress={() => handleSearch()}
+              disabled={!query.trim() || searching}
+            >
+              {searching
+                ? <ActivityIndicator color="white" />
+                : <>
+                    <Ionicons name="search" size={18} color="white" />
+                    <Text style={styles.btnTxt}>Find & Verify</Text>
+                  </>
+              }
+            </TouchableOpacity>
+
+            <View style={styles.divRow}>
+              <View style={styles.divLine} />
+              <Text style={styles.divTxt}>OR</Text>
+              <View style={styles.divLine} />
+            </View>
+
+            <TouchableOpacity style={styles.qrBtn} onPress={() => router.push("/scan-qr")}>
+              <View style={styles.qrBtnIcon}>
                 <Ionicons name="qr-code-outline" size={24} color={Colors.primaryLight} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.qrScanTitle}>Scan QR Code</Text>
-                <Text style={styles.qrScanSub}>Pay by scanning their QR code</Text>
+                <Text style={styles.qrBtnTitle}>Scan QR to Pay</Text>
+                <Text style={styles.qrBtnSub}>Google Pay · PhonePe · Paytm · Any UPI</Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
             </TouchableOpacity>
-
-            <View style={styles.hintBox}>
-              <Ionicons name="information-circle-outline" size={16} color={Colors.textTertiary} />
-              <Text style={styles.hintText}>
-                Enter UPI ID (e.g. 9876543210@phonepay) or a registered mobile number
-              </Text>
-            </View>
-          </View>
+          </>
         ) : (
-          /* ── STEP 2: Enter amount ── */
-          <View style={styles.card}>
+          /* ── STEP 2: Amount & Pay ── */
+          <>
             {/* Recipient confirmed card */}
             <View style={styles.recipientCard}>
               <View style={styles.recipientAvatar}>
-                <Text style={styles.recipientInitial}>
-                  {((recipientInfo?.name || recipientInfo?.phone || "?")[0] || "?").toUpperCase()}
-                </Text>
+                <Text style={styles.recipientAvatarTxt}>{recipientInitials}</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.recipientName}>{recipientInfo?.name || recipientInfo?.phone}</Text>
-                <Text style={styles.recipientUpi}>{recipientInfo?.upiId}</Text>
+                <Text style={styles.recipientName} numberOfLines={1}>
+                  {recipient?.name || recipient?.phone || recipient?.upiId}
+                </Text>
+                <Text style={styles.recipientUpi} numberOfLines={1}>{recipient?.upiId}</Text>
               </View>
-              <View style={styles.verifiedBadge}>
-                <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
-                <Text style={styles.verifiedText}>Verified</Text>
+              <View style={styles.verifiedTag}>
+                <Ionicons
+                  name={recipient?.isPhonePay ? "shield-checkmark" : "checkmark-circle"}
+                  size={18}
+                  color={recipient?.isPhonePay ? Colors.success : Colors.primaryLight}
+                />
+                <Text style={[styles.verifiedTxt, { color: recipient?.isPhonePay ? Colors.success : Colors.primaryLight }]}>
+                  {recipient?.isPhonePay ? "Phone Pay" : "UPI"}
+                </Text>
               </View>
             </View>
 
-            {/* Amount input */}
-            <Text style={styles.fieldTitle}>Enter Amount</Text>
-            <TouchableOpacity
-              style={styles.amountBox}
-              onPress={() => {}}
-              activeOpacity={1}
-            >
-              <Text style={styles.rupeeSym}>₹</Text>
+            {/* Amount */}
+            <Text style={styles.sectionLabel}>Enter Amount</Text>
+            <View style={styles.amountRow}>
+              <Text style={styles.rupee}>₹</Text>
               <TextInput
                 style={styles.amountInput}
                 placeholder="0"
@@ -249,34 +345,34 @@ export default function SendMoneyScreen() {
                 keyboardType="numeric"
                 autoFocus
               />
-            </TouchableOpacity>
+            </View>
 
-            <View style={styles.balanceHintRow}>
+            <View style={styles.balRow}>
               <Ionicons name="wallet-outline" size={14} color={Colors.textTertiary} />
-              <Text style={styles.balanceHint}>
+              <Text style={styles.balTxt}>
                 Available: ₹{balance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </Text>
             </View>
 
-            {/* Quick amount chips */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
-              <View style={styles.quickRow}>
+            {/* Quick amounts */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.chips}>
                 {QUICK_AMOUNTS.map((qa) => (
                   <TouchableOpacity
                     key={qa}
-                    style={[styles.quickChip, amount === qa.toString() && styles.quickChipActive]}
-                    onPress={() => setAmount(qa.toString())}
+                    style={[styles.chip, amount === String(qa) && styles.chipActive]}
+                    onPress={() => setAmount(String(qa))}
                   >
-                    <Text style={[styles.quickChipText, amount === qa.toString() && styles.quickChipTextActive]}>
-                      +₹{qa.toLocaleString("en-IN")}
+                    <Text style={[styles.chipTxt, amount === String(qa) && styles.chipTxtActive]}>
+                      ₹{qa >= 1000 ? `${qa / 1000}K` : qa}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </ScrollView>
 
-            {/* Note field */}
-            <View style={styles.noteField}>
+            {/* Note */}
+            <View style={styles.noteRow}>
               <Ionicons name="chatbubble-outline" size={18} color={Colors.textSecondary} />
               <TextInput
                 style={styles.noteInput}
@@ -285,34 +381,31 @@ export default function SendMoneyScreen() {
                 value={note}
                 onChangeText={setNote}
                 maxLength={100}
+                returnKeyType="done"
               />
             </View>
 
             {/* Pay button */}
             <TouchableOpacity
-              style={[
-                styles.payBtn,
-                (isLoading || !amount || parseFloat(amount) <= 0) && styles.payBtnDisabled,
-              ]}
+              style={[styles.payBtn, (isLoading || !amount || parseFloat(amount) <= 0) && styles.btnDim]}
               onPress={handleSend}
               disabled={isLoading || !amount || parseFloat(amount) <= 0}
             >
               {isLoading ? (
-                <ActivityIndicator color="white" />
+                <ActivityIndicator color="white" size="large" />
               ) : (
                 <>
-                  <Ionicons name="send" size={20} color="white" />
-                  <Text style={styles.payBtnText}>
+                  <Ionicons name="shield-checkmark" size={20} color="white" />
+                  <Text style={styles.payBtnTxt}>
                     Pay ₹{parseFloat(amount || "0").toLocaleString("en-IN") || "0"}
                   </Text>
+                  <Ionicons name="send" size={18} color="white" />
                 </>
               )}
             </TouchableOpacity>
 
-            <Text style={styles.secureNote}>
-              <Ionicons name="lock-closed" size={12} color={Colors.textTertiary} /> Secured by NPCI UPI
-            </Text>
-          </View>
+            <Text style={styles.secureTxt}>🔒 Secured by NPCI · UPI Encrypted</Text>
+          </>
         )}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -320,102 +413,104 @@ export default function SendMoneyScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.primary },
-  headerBar: {
-    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    paddingHorizontal: 20, paddingBottom: 16,
+  header: {
+    backgroundColor: Colors.primary,
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 18, paddingBottom: 18,
   },
-  headerTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: "white" },
-  stepRow: {
+  headerTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: "white", flex: 1, textAlign: "center" },
+
+  steps: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",
-    paddingBottom: 16, paddingHorizontal: 60, gap: 0,
+    backgroundColor: Colors.primary, paddingHorizontal: 60, paddingBottom: 18, gap: 0,
   },
   stepItem: { alignItems: "center", gap: 4 },
   stepDot: {
-    width: 32, height: 32, borderRadius: 16,
+    width: 28, height: 28, borderRadius: 14,
     backgroundColor: "rgba(255,255,255,0.3)", alignItems: "center", justifyContent: "center",
   },
-  stepDotActive: { backgroundColor: "rgba(255,255,255,0.9)" },
-  stepLabel: { fontSize: 11, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.5)" },
-  stepLabelActive: { color: "white" },
+  stepDotActive: { backgroundColor: "white" },
+  stepTxt: { fontSize: 11, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.5)" },
+  stepTxtActive: { color: "white" },
   stepLine: { flex: 1, height: 2, backgroundColor: "rgba(255,255,255,0.3)", marginHorizontal: 8, marginBottom: 20 },
   stepLineActive: { backgroundColor: "white" },
 
-  scrollArea: { flex: 1, backgroundColor: Colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
-  scrollContent: { padding: 20, paddingBottom: 60 },
+  body: { flex: 1, backgroundColor: Colors.background, borderTopLeftRadius: 26, borderTopRightRadius: 26, marginTop: -2 },
+  bodyContent: { padding: 20, paddingBottom: 60, gap: 14 },
 
-  card: { gap: 16 },
-  fieldTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.8 },
+  sectionLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textTertiary, textTransform: "uppercase", letterSpacing: 0.8 },
 
-  searchBox: {
-    flexDirection: "row", alignItems: "center",
+  inputRow: {
+    flexDirection: "row", alignItems: "center", gap: 10,
     backgroundColor: Colors.backgroundCard, borderRadius: 14,
     paddingHorizontal: 14, paddingVertical: 4,
     borderWidth: 1.5, borderColor: Colors.border,
   },
-  searchInput: { flex: 1, padding: 12, fontSize: 16, fontFamily: "Inter_400Regular", color: "white" },
-  searchBtn: {
+  input: { flex: 1, padding: 12, fontSize: 16, fontFamily: "Inter_400Regular", color: "white" },
+
+  hintGrid: { gap: 8 },
+  hintRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  hintTxt: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+
+  btn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
     backgroundColor: Colors.primary, borderRadius: 14, padding: 16,
     shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 6,
   },
-  searchBtnDisabled: { opacity: 0.45 },
-  searchBtnText: { color: "white", fontSize: 16, fontFamily: "Inter_600SemiBold" },
-  divider: { flexDirection: "row", alignItems: "center", gap: 12 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: Colors.border },
-  dividerText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textTertiary },
-  qrScanBtn: {
+  btnDim: { opacity: 0.45 },
+  btnTxt: { color: "white", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+
+  divRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  divLine: { flex: 1, height: 1, backgroundColor: Colors.border },
+  divTxt: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textTertiary },
+
+  qrBtn: {
     flexDirection: "row", alignItems: "center", gap: 14,
     backgroundColor: Colors.backgroundCard, borderRadius: 16, padding: 16,
     borderWidth: 1.5, borderColor: Colors.primary, borderStyle: "dashed",
   },
-  qrScanIcon: {
+  qrBtnIcon: {
     width: 48, height: 48, borderRadius: 14,
-    backgroundColor: Colors.iconBg, alignItems: "center", justifyContent: "center",
+    backgroundColor: `${Colors.primary}18`, alignItems: "center", justifyContent: "center",
   },
-  qrScanTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "white" },
-  qrScanSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  hintBox: {
-    flexDirection: "row", gap: 8, alignItems: "flex-start",
-    backgroundColor: Colors.backgroundCard, borderRadius: 12, padding: 12,
-  },
-  hintText: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textTertiary, lineHeight: 18 },
+  qrBtnTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "white" },
+  qrBtnSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
 
   recipientCard: {
     flexDirection: "row", alignItems: "center", gap: 14,
     backgroundColor: Colors.backgroundCard, borderRadius: 16, padding: 16,
-    borderWidth: 1.5, borderColor: Colors.success + "40",
+    borderWidth: 1.5, borderColor: `${Colors.success}40`,
   },
   recipientAvatar: {
     width: 48, height: 48, borderRadius: 24,
     backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center",
   },
-  recipientInitial: { fontSize: 22, fontFamily: "Inter_700Bold", color: "white" },
+  recipientAvatarTxt: { fontSize: 20, fontFamily: "Inter_700Bold", color: "white" },
   recipientName: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "white" },
   recipientUpi: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  verifiedBadge: { flexDirection: "row", alignItems: "center", gap: 4 },
-  verifiedText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.success },
+  verifiedTag: { flexDirection: "row", alignItems: "center", gap: 4 },
+  verifiedTxt: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
 
-  amountBox: {
+  amountRow: {
     flexDirection: "row", alignItems: "center",
-    borderBottomWidth: 2.5, borderBottomColor: Colors.primary,
-    paddingBottom: 10, marginBottom: 6,
+    borderBottomWidth: 2.5, borderBottomColor: Colors.primary, paddingBottom: 8,
   },
-  rupeeSym: { fontSize: 36, fontFamily: "Inter_700Bold", color: "white", marginRight: 6 },
+  rupee: { fontSize: 38, fontFamily: "Inter_700Bold", color: "white", marginRight: 6 },
   amountInput: { flex: 1, fontSize: 52, fontFamily: "Inter_700Bold", color: "white", letterSpacing: -1.5 },
-  balanceHintRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  balanceHint: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
 
-  quickRow: { flexDirection: "row", gap: 8, paddingVertical: 4 },
-  quickChip: {
+  balRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  balTxt: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
+
+  chips: { flexDirection: "row", gap: 8, paddingVertical: 4 },
+  chip: {
     borderWidth: 1.5, borderColor: Colors.border, borderRadius: 20,
-    paddingHorizontal: 14, paddingVertical: 8, backgroundColor: Colors.backgroundCard,
+    paddingHorizontal: 16, paddingVertical: 8, backgroundColor: Colors.backgroundCard,
   },
-  quickChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  quickChipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
-  quickChipTextActive: { color: "white" },
+  chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  chipTxt: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  chipTxtActive: { color: "white" },
 
-  noteField: {
+  noteRow: {
     flexDirection: "row", alignItems: "center", gap: 12,
     backgroundColor: Colors.backgroundCard, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: Colors.border,
@@ -423,11 +518,11 @@ const styles = StyleSheet.create({
   noteInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: "white" },
 
   payBtn: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12,
     backgroundColor: Colors.primary, borderRadius: 16, padding: 20,
-    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.5, shadowRadius: 12, elevation: 8,
+    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.5, shadowRadius: 14, elevation: 10,
+    marginTop: 6,
   },
-  payBtnDisabled: { opacity: 0.45 },
-  payBtnText: { color: "white", fontSize: 18, fontFamily: "Inter_700Bold" },
-  secureNote: { textAlign: "center", fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
+  payBtnTxt: { color: "white", fontSize: 20, fontFamily: "Inter_700Bold", flex: 1, textAlign: "center" },
+  secureTxt: { textAlign: "center", fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
 });

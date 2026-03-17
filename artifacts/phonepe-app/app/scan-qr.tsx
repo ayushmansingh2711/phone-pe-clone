@@ -135,30 +135,62 @@ export default function ScanQRScreen() {
     let name = "";
     let amount = "";
 
-    try {
-      const parsed = JSON.parse(rawData);
-      upiId = parsed.upiId || parsed.pa || "";
-      name = parsed.name || parsed.pn || "";
-      amount = parsed.amount || parsed.am || "";
-    } catch {
-      // Plain string — treat as UPI ID
-      upiId = rawData.trim();
+    const raw = rawData.trim();
+
+    // 1. Standard UPI deep link: upi://pay?pa=...&pn=...&am=...
+    if (raw.toLowerCase().startsWith("upi://")) {
+      try {
+        // Parse as URL
+        const url = raw.replace(/^upi:\/\/pay\?/, "https://x.com?");
+        const params = new URL(url).searchParams;
+        upiId = params.get("pa") || "";
+        name = params.get("pn") || "";
+        amount = params.get("am") || params.get("mc") || "";
+      } catch {
+        // Manual parse fallback
+        const parts = raw.split("?")[1]?.split("&") || [];
+        parts.forEach((p) => {
+          const [k, v] = p.split("=");
+          const val = decodeURIComponent(v || "");
+          if (k === "pa") upiId = val;
+          if (k === "pn") name = val;
+          if (k === "am") amount = val;
+        });
+      }
+    } else {
+      // 2. Try JSON (our app's QR code)
+      try {
+        const parsed = JSON.parse(raw);
+        upiId = parsed.upiId || parsed.pa || "";
+        name = parsed.name || parsed.pn || "";
+        amount = parsed.amount || parsed.am || "";
+      } catch {
+        // 3. Plain UPI ID or phone number
+        if (raw.includes("@") || /^\d{10}$/.test(raw)) {
+          upiId = raw;
+        }
+      }
     }
 
     if (!upiId) {
-      Alert.alert("Invalid QR", "This doesn't look like a payment QR code. Try again.", [
-        { text: "OK" },
-      ]);
+      Alert.alert(
+        "Unrecognised QR",
+        "This QR code doesn't contain UPI payment info.\n\nTry a QR from Google Pay, PhonePe, Paytm or any UPI app.",
+        [{ text: "OK" }]
+      );
       return;
     }
 
+    // Clean up name encoding (e.g. "John+Doe" → "John Doe")
+    name = name.replace(/\+/g, " ").trim();
+
     Alert.alert(
       "Pay via QR",
-      `Sending to:\n${name ? `${name}\n` : ""}UPI: ${upiId}${amount ? `\nAmount: ₹${amount}` : ""}`,
+      `Sending to:\n${name ? `${name}\n` : ""}UPI ID: ${upiId}${amount ? `\nAmount: ₹${amount}` : ""}`,
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Proceed to Pay",
+          text: "Proceed to Pay →",
           onPress: () =>
             router.replace({
               pathname: "/send-money",
