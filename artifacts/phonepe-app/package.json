@@ -59,6 +59,7 @@
     "@reduxjs/toolkit": "^2.11.2",
     "expo-barcode-scanner": "^13.0.1",
     "expo-camera": "^17.0.10",
+    "expo-clipboard": "^8.0.8",
     "expo-local-authentication": "^17.0.8",
     "react-native-qrcode-svg": "^6.3.21",
     "react-redux": "^9.2.0"
