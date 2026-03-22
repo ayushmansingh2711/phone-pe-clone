@@ -8,8 +8,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
-import { Colors } from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+
+const PURPLE = "#7B2FBE";
+const BG = "#F4F4F8";
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -19,18 +21,14 @@ export default function ProfileScreen() {
   const topInset = Platform.OS === "web" ? 0 : insets.top;
 
   const handleLogout = () => {
-    Alert.alert(
-      "Sign Out",
-      "Are you sure you want to sign out?",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Sign Out", style: "destructive", onPress: signOut },
-      ]
-    );
+    Alert.alert("Sign Out", "Are you sure you want to sign out?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Sign Out", style: "destructive", onPress: signOut },
+    ]);
   };
 
   const initials = user?.name
-    ? user.name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2)
+    ? user.name.split(" ").map((w: string) => w[0]).join("").toUpperCase().slice(0, 2)
     : "U";
 
   const sections = [
@@ -60,67 +58,71 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView
-      style={[styles.container, { paddingTop: topInset }]}
-      contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 80 : 90 }}
+      style={[s.root, { paddingTop: topInset }]}
+      contentContainerStyle={{ paddingBottom: 100 }}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.profileHeader}>
-        <View style={styles.avatarCircle}>
-          <Text style={styles.avatarText}>{initials}</Text>
+      {/* Purple profile header */}
+      <View style={s.profileTop}>
+        <View style={s.avatar}>
+          <Text style={s.avatarTxt}>{initials}</Text>
         </View>
-        <Text style={styles.name}>{user?.name || "Your Name"}</Text>
-        <Text style={styles.phone}>+91 {user?.phone}</Text>
-        <View style={styles.upiRow}>
-          <Ionicons name="card-outline" size={14} color={Colors.primaryLight} />
-          <Text style={styles.upiId}>{user?.upiId}</Text>
+        <Text style={s.name}>{user?.name || "Your Name"}</Text>
+        <Text style={s.phone}>+91 {user?.phone}</Text>
+        <View style={s.upiPill}>
+          <Ionicons name="card-outline" size={13} color="rgba(255,255,255,0.8)" />
+          <Text style={s.upiTxt}>{user?.upiId}</Text>
         </View>
       </View>
 
-      <View style={styles.statsRow}>
+      {/* Stats strip */}
+      <View style={s.statsStrip}>
         {[
           { label: "UPI ID", value: user?.upiId?.split("@")[0] || "" },
-          { label: "Account", value: user?.isProfileComplete ? "Complete" : "Incomplete" },
-          { label: "PIN", value: user?.hasPin ? "Active" : "Not set" },
-        ].map((stat) => (
-          <View key={stat.label} style={styles.statItem}>
-            <Text style={styles.statValue}>{stat.value}</Text>
-            <Text style={styles.statLabel}>{stat.label}</Text>
-          </View>
+          { label: "Profile", value: user?.isProfileComplete ? "Complete ✓" : "Incomplete" },
+          { label: "PIN", value: user?.hasPin ? "Active ✓" : "Not set" },
+        ].map((stat, i) => (
+          <React.Fragment key={stat.label}>
+            {i > 0 && <View style={s.statsDivider} />}
+            <View style={s.statItem}>
+              <Text style={s.statValue} numberOfLines={1}>{stat.value}</Text>
+              <Text style={s.statLabel}>{stat.label}</Text>
+            </View>
+          </React.Fragment>
         ))}
       </View>
 
+      {/* Sections */}
       {sections.map((section, si) => (
-        <View key={si} style={styles.section}>
+        <View key={si} style={s.sectionWrap}>
           {section.title ? (
-            <Text style={styles.sectionTitle}>{section.title}</Text>
+            <Text style={s.sectionTitle}>{section.title}</Text>
           ) : null}
-          <View style={styles.sectionCard}>
+          <View style={s.sectionCard}>
             {section.items.map((item: any, ii) => (
               <TouchableOpacity
                 key={item.label}
-                style={[styles.settingRow, ii < section.items.length - 1 && styles.settingRowBorder]}
+                style={[s.row, ii < section.items.length - 1 && s.rowBorder]}
                 onPress={item.onPress}
                 activeOpacity={item.isSwitch ? 1 : 0.7}
               >
-                <View style={[styles.settingIcon, item.danger && styles.settingIconDanger]}>
+                <View style={[s.rowIcon, item.danger && s.rowIconDanger]}>
                   <Ionicons
                     name={item.icon as any}
                     size={20}
-                    color={item.danger ? Colors.error : Colors.primaryLight}
+                    color={item.danger ? "#E53935" : PURPLE}
                   />
                 </View>
-                <Text style={[styles.settingLabel, item.danger && styles.settingLabelDanger]}>
-                  {item.label}
-                </Text>
+                <Text style={[s.rowLabel, item.danger && s.rowLabelDanger]}>{item.label}</Text>
                 {item.isSwitch ? (
                   <Switch
                     value={!!item.value}
                     onValueChange={item.onValueChange}
-                    trackColor={{ true: Colors.primary }}
+                    trackColor={{ true: PURPLE }}
                     thumbColor="white"
                   />
                 ) : !item.danger ? (
-                  <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
+                  <Ionicons name="chevron-forward" size={18} color="#CCC" />
                 ) : null}
               </TouchableOpacity>
             ))}
@@ -128,48 +130,59 @@ export default function ProfileScreen() {
         </View>
       ))}
 
-      <Text style={styles.version}>Phone Pay v1.0.0</Text>
+      <Text style={s.version}>Phone Pay v1.0.0 · UPI Powered</Text>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  profileHeader: { alignItems: "center", paddingTop: 24, paddingBottom: 20, backgroundColor: Colors.backgroundCard },
-  avatarCircle: {
-    width: 84, height: 84, borderRadius: 42,
-    backgroundColor: Colors.primary,
-    alignItems: "center", justifyContent: "center", marginBottom: 12,
-    shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4, shadowRadius: 8, elevation: 6,
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: BG },
+
+  profileTop: {
+    alignItems: "center", paddingTop: 28, paddingBottom: 24,
+    backgroundColor: PURPLE,
   },
-  avatarText: { fontSize: 32, fontFamily: "Inter_700Bold", color: "white" },
-  name: { fontSize: 22, fontFamily: "Inter_700Bold", color: "white", marginBottom: 4 },
-  phone: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.textSecondary, marginBottom: 8 },
-  upiRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  upiId: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.primaryLight },
-  statsRow: {
-    flexDirection: "row", backgroundColor: Colors.backgroundCard,
-    paddingVertical: 16,
-    borderTopWidth: 1, borderTopColor: Colors.border, marginBottom: 16,
+  avatar: {
+    width: 80, height: 80, borderRadius: 40,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    alignItems: "center", justifyContent: "center",
+    marginBottom: 12, borderWidth: 3, borderColor: "rgba(255,255,255,0.4)",
+  },
+  avatarTxt: { fontSize: 30, fontFamily: "Inter_700Bold", color: "white" },
+  name: { fontSize: 20, fontFamily: "Inter_700Bold", color: "white", marginBottom: 3 },
+  phone: { fontSize: 14, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.75)", marginBottom: 10 },
+  upiPill: {
+    flexDirection: "row", alignItems: "center", gap: 5,
+    backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 20,
+    paddingHorizontal: 12, paddingVertical: 6,
+  },
+  upiTxt: { fontSize: 13, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.9)" },
+
+  statsStrip: {
+    flexDirection: "row", backgroundColor: "white",
+    paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: "#F0F0F0", marginBottom: 12,
   },
   statItem: { flex: 1, alignItems: "center" },
-  statValue: { fontSize: 14, fontFamily: "Inter_700Bold", color: "white", marginBottom: 2 },
-  statLabel: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  section: { paddingHorizontal: 16, marginBottom: 14 },
-  sectionTitle: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8 },
-  sectionCard: { backgroundColor: Colors.backgroundCard, borderRadius: 16, overflow: "hidden" },
-  settingRow: {
-    flexDirection: "row", alignItems: "center", gap: 14,
-    padding: 14, minHeight: 54,
+  statValue: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#1A1A1A", marginBottom: 3 },
+  statLabel: { fontSize: 11, fontFamily: "Inter_400Regular", color: "#888" },
+  statsDivider: { width: 1, backgroundColor: "#F0F0F0", marginVertical: 4 },
+
+  sectionWrap: { paddingHorizontal: 16, marginBottom: 12 },
+  sectionTitle: {
+    fontSize: 11, fontFamily: "Inter_700Bold", color: "#999",
+    textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8,
   },
-  settingRowBorder: { borderBottomWidth: 1, borderBottomColor: Colors.border },
-  settingIcon: {
+  sectionCard: { backgroundColor: "white", borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: "#F0F0F0" },
+
+  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingVertical: 14 },
+  rowBorder: { borderBottomWidth: 1, borderBottomColor: "#F5F5F5" },
+  rowIcon: {
     width: 36, height: 36, borderRadius: 10,
-    backgroundColor: Colors.iconBg, alignItems: "center", justifyContent: "center",
+    backgroundColor: "#EDE0FF", alignItems: "center", justifyContent: "center",
   },
-  settingIconDanger: { backgroundColor: `${Colors.error}15` },
-  settingLabel: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium", color: "white" },
-  settingLabelDanger: { color: Colors.error },
-  version: { textAlign: "center", fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textTertiary, paddingVertical: 16 },
+  rowIconDanger: { backgroundColor: "#FFEBEE" },
+  rowLabel: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium", color: "#1A1A1A" },
+  rowLabelDanger: { color: "#E53935" },
+
+  version: { textAlign: "center", fontSize: 12, fontFamily: "Inter_400Regular", color: "#AAA", paddingVertical: 20 },
 });

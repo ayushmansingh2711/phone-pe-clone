@@ -204,60 +204,61 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold", color: "white" },
 
-  body: { flex: 1, backgroundColor: Colors.background, borderTopLeftRadius: 26, borderTopRightRadius: 26, marginTop: -2 },
+  body: { flex: 1, backgroundColor: "#F4F4F8", borderTopLeftRadius: 26, borderTopRightRadius: 26, marginTop: -2 },
   bodyContent: { padding: 20, paddingBottom: 60, gap: 14 },
 
   balCard: {
     flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: Colors.backgroundCard, borderRadius: 16, padding: 16,
-    borderWidth: 1, borderColor: Colors.border,
+    backgroundColor: "white", borderRadius: 16, padding: 16,
+    borderWidth: 1, borderColor: "#F0F0F0",
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1,
   },
   balIcon: {
     width: 44, height: 44, borderRadius: 12,
-    backgroundColor: `${Colors.primary}18`, alignItems: "center", justifyContent: "center",
+    backgroundColor: "#EDE0FF", alignItems: "center", justifyContent: "center",
   },
-  balLabel: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
-  balValue: { fontSize: 18, fontFamily: "Inter_700Bold", color: "white" },
+  balLabel: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#888" },
+  balValue: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#1A1A1A" },
   balBadge: {
     marginLeft: "auto",
-    backgroundColor: `${Colors.success}18`, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4,
+    backgroundColor: "#E8F5E9", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4,
   },
-  balBadgeTxt: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: Colors.success },
+  balBadgeTxt: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#2E7D32" },
 
-  sectionLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textTertiary, textTransform: "uppercase", letterSpacing: 0.8 },
+  sectionLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#999", textTransform: "uppercase", letterSpacing: 0.8 },
 
   amountBox: {
     flexDirection: "row", alignItems: "center",
     borderBottomWidth: 2.5, borderBottomColor: Colors.primary, paddingBottom: 8,
   },
-  rupee: { fontSize: 38, fontFamily: "Inter_700Bold", color: "white", marginRight: 6 },
-  amountInput: { flex: 1, fontSize: 52, fontFamily: "Inter_700Bold", color: "white", letterSpacing: -1.5 },
-  newBal: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.success },
+  rupee: { fontSize: 38, fontFamily: "Inter_700Bold", color: "#1A1A1A", marginRight: 6 },
+  amountInput: { flex: 1, fontSize: 52, fontFamily: "Inter_700Bold", color: "#1A1A1A", letterSpacing: -1.5 },
+  newBal: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#2E7D32" },
 
   quickRow: { flexDirection: "row", gap: 8, paddingVertical: 4 },
   quickChip: {
-    borderWidth: 1.5, borderColor: Colors.border, borderRadius: 20,
-    paddingHorizontal: 16, paddingVertical: 8, backgroundColor: Colors.backgroundCard,
+    borderWidth: 1.5, borderColor: "#E0E0E0", borderRadius: 20,
+    paddingHorizontal: 16, paddingVertical: 8, backgroundColor: "white",
   },
   quickChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  quickChipTxt: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  quickChipTxt: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#555" },
   quickChipTxtActive: { color: "white" },
 
   bankCard: {
     flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: Colors.backgroundCard, borderRadius: 14, padding: 14,
-    borderWidth: 1.5, borderColor: Colors.border,
+    backgroundColor: "white", borderRadius: 14, padding: 14,
+    borderWidth: 1.5, borderColor: "#E8E8E8",
   },
-  bankCardActive: { borderColor: Colors.primary, backgroundColor: `${Colors.primary}10` },
+  bankCardActive: { borderColor: Colors.primary, backgroundColor: "#F5EEFF" },
   bankIconBg: {
     width: 42, height: 42, borderRadius: 12,
-    backgroundColor: `${Colors.primary}18`, alignItems: "center", justifyContent: "center",
+    backgroundColor: "#EDE0FF", alignItems: "center", justifyContent: "center",
   },
-  bankName: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "white" },
-  bankAcc: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  bankName: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#1A1A1A" },
+  bankAcc: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#888" },
   radio: {
     width: 20, height: 20, borderRadius: 10,
-    borderWidth: 2, borderColor: Colors.border,
+    borderWidth: 2, borderColor: "#CCC",
     alignItems: "center", justifyContent: "center",
   },
   radioActive: { borderColor: Colors.primary },
@@ -265,10 +266,10 @@ const styles = StyleSheet.create({
 
   infoBox: {
     flexDirection: "row", gap: 10, alignItems: "flex-start",
-    backgroundColor: `${Colors.success}10`, borderRadius: 12, padding: 14,
-    borderWidth: 1, borderColor: `${Colors.success}30`,
+    backgroundColor: "#E8F5E9", borderRadius: 12, padding: 14,
+    borderWidth: 1, borderColor: "#C8E6C9",
   },
-  infoTxt: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary, lineHeight: 18 },
+  infoTxt: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: "#2E7D32", lineHeight: 18 },
 
   addBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
@@ -281,6 +282,6 @@ const styles = StyleSheet.create({
 
   footnote: {
     textAlign: "center", fontSize: 11,
-    fontFamily: "Inter_400Regular", color: Colors.textTertiary, lineHeight: 16,
+    fontFamily: "Inter_400Regular", color: "#AAA", lineHeight: 16,
   },
 });

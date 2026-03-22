@@ -435,22 +435,23 @@ const styles = StyleSheet.create({
   stepLine: { flex: 1, height: 2, backgroundColor: "rgba(255,255,255,0.3)", marginHorizontal: 8, marginBottom: 20 },
   stepLineActive: { backgroundColor: "white" },
 
-  body: { flex: 1, backgroundColor: Colors.background, borderTopLeftRadius: 26, borderTopRightRadius: 26, marginTop: -2 },
+  body: { flex: 1, backgroundColor: "#F4F4F8", borderTopLeftRadius: 26, borderTopRightRadius: 26, marginTop: -2 },
   bodyContent: { padding: 20, paddingBottom: 60, gap: 14 },
 
-  sectionLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.textTertiary, textTransform: "uppercase", letterSpacing: 0.8 },
+  sectionLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#999", textTransform: "uppercase", letterSpacing: 0.8 },
 
   inputRow: {
     flexDirection: "row", alignItems: "center", gap: 10,
-    backgroundColor: Colors.backgroundCard, borderRadius: 14,
+    backgroundColor: "white", borderRadius: 14,
     paddingHorizontal: 14, paddingVertical: 4,
-    borderWidth: 1.5, borderColor: Colors.border,
+    borderWidth: 1.5, borderColor: "#E8E8E8",
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1,
   },
-  input: { flex: 1, padding: 12, fontSize: 16, fontFamily: "Inter_400Regular", color: "white" },
+  input: { flex: 1, padding: 12, fontSize: 16, fontFamily: "Inter_400Regular", color: "#1A1A1A" },
 
   hintGrid: { gap: 8 },
   hintRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  hintTxt: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  hintTxt: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#666" },
 
   btn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
@@ -461,33 +462,34 @@ const styles = StyleSheet.create({
   btnTxt: { color: "white", fontSize: 16, fontFamily: "Inter_600SemiBold" },
 
   divRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  divLine: { flex: 1, height: 1, backgroundColor: Colors.border },
-  divTxt: { fontSize: 12, fontFamily: "Inter_500Medium", color: Colors.textTertiary },
+  divLine: { flex: 1, height: 1, backgroundColor: "#E8E8E8" },
+  divTxt: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#AAA" },
 
   qrBtn: {
     flexDirection: "row", alignItems: "center", gap: 14,
-    backgroundColor: Colors.backgroundCard, borderRadius: 16, padding: 16,
+    backgroundColor: "white", borderRadius: 16, padding: 16,
     borderWidth: 1.5, borderColor: Colors.primary, borderStyle: "dashed",
   },
   qrBtnIcon: {
     width: 48, height: 48, borderRadius: 14,
-    backgroundColor: `${Colors.primary}18`, alignItems: "center", justifyContent: "center",
+    backgroundColor: "#EDE0FF", alignItems: "center", justifyContent: "center",
   },
-  qrBtnTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "white" },
-  qrBtnSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  qrBtnTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#1A1A1A" },
+  qrBtnSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#888" },
 
   recipientCard: {
     flexDirection: "row", alignItems: "center", gap: 14,
-    backgroundColor: Colors.backgroundCard, borderRadius: 16, padding: 16,
-    borderWidth: 1.5, borderColor: `${Colors.success}40`,
+    backgroundColor: "white", borderRadius: 16, padding: 16,
+    borderWidth: 1.5, borderColor: "#C8E6C9",
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1,
   },
   recipientAvatar: {
     width: 48, height: 48, borderRadius: 24,
     backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center",
   },
   recipientAvatarTxt: { fontSize: 20, fontFamily: "Inter_700Bold", color: "white" },
-  recipientName: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "white" },
-  recipientUpi: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textSecondary },
+  recipientName: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "#1A1A1A" },
+  recipientUpi: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#888" },
   verifiedTag: { flexDirection: "row", alignItems: "center", gap: 4 },
   verifiedTxt: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
 
@@ -495,27 +497,27 @@ const styles = StyleSheet.create({
     flexDirection: "row", alignItems: "center",
     borderBottomWidth: 2.5, borderBottomColor: Colors.primary, paddingBottom: 8,
   },
-  rupee: { fontSize: 38, fontFamily: "Inter_700Bold", color: "white", marginRight: 6 },
-  amountInput: { flex: 1, fontSize: 52, fontFamily: "Inter_700Bold", color: "white", letterSpacing: -1.5 },
+  rupee: { fontSize: 38, fontFamily: "Inter_700Bold", color: "#1A1A1A", marginRight: 6 },
+  amountInput: { flex: 1, fontSize: 52, fontFamily: "Inter_700Bold", color: "#1A1A1A", letterSpacing: -1.5 },
 
   balRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  balTxt: { fontSize: 13, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
+  balTxt: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#888" },
 
   chips: { flexDirection: "row", gap: 8, paddingVertical: 4 },
   chip: {
-    borderWidth: 1.5, borderColor: Colors.border, borderRadius: 20,
-    paddingHorizontal: 16, paddingVertical: 8, backgroundColor: Colors.backgroundCard,
+    borderWidth: 1.5, borderColor: "#E0E0E0", borderRadius: 20,
+    paddingHorizontal: 16, paddingVertical: 8, backgroundColor: "white",
   },
   chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  chipTxt: { fontSize: 13, fontFamily: "Inter_500Medium", color: Colors.textSecondary },
+  chipTxt: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#555" },
   chipTxtActive: { color: "white" },
 
   noteRow: {
     flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: Colors.backgroundCard, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: Colors.border,
+    backgroundColor: "white", borderRadius: 14, padding: 14,
+    borderWidth: 1, borderColor: "#E8E8E8",
   },
-  noteInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: "white" },
+  noteInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: "#1A1A1A" },
 
   payBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12,
@@ -524,5 +526,5 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   payBtnTxt: { color: "white", fontSize: 20, fontFamily: "Inter_700Bold", flex: 1, textAlign: "center" },
-  secureTxt: { textAlign: "center", fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.textTertiary },
+  secureTxt: { textAlign: "center", fontSize: 12, fontFamily: "Inter_400Regular", color: "#AAA" },
 });
