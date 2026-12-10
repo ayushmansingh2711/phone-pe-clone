@@ -45,12 +45,12 @@ export default function AddMoneyScreen() {
     try {
       // Small delay to simulate a bank UPI auth
       await new Promise((r) => setTimeout(r, 900));
-      await api.wallet.addMoney(parsedAmount);
+      await api.wallet.addMoney(parsedAmount, selectedBankInfo.id);
       await refreshBalance();
 
       Alert.alert(
-        "Money Added!",
-        `₹${parsedAmount.toLocaleString("en-IN")} added to your Phone Pay wallet from ${selectedBankInfo.name} ****${selectedBankInfo.last4}`,
+        "Demo Top-up Complete",
+        `₹${parsedAmount.toLocaleString("en-IN")} added to your Phone Pay wallet. ${selectedBankInfo.name} ****${selectedBankInfo.last4} is shown as the demo source; no real bank charge was made.`,
         [{ text: "Done", onPress: () => router.back() }]
       );
     } catch (error: any) {
@@ -161,7 +161,7 @@ export default function AddMoneyScreen() {
         <View style={styles.infoBox}>
           <Ionicons name="shield-checkmark-outline" size={16} color={Colors.success} />
           <Text style={styles.infoTxt}>
-            Secured UPI transfer · Money reflects instantly in your wallet · ₹0 charges
+            Demo top-up · Credits instantly to your wallet · No real bank charge
           </Text>
         </View>
 
@@ -174,7 +174,7 @@ export default function AddMoneyScreen() {
           {isLoading ? (
             <>
               <ActivityIndicator color="white" />
-              <Text style={styles.addBtnTxt}>Processing via UPI...</Text>
+              <Text style={styles.addBtnTxt}>Adding demo money...</Text>
             </>
           ) : (
             <>
@@ -189,7 +189,7 @@ export default function AddMoneyScreen() {
         </TouchableOpacity>
 
         <Text style={styles.footnote}>
-          By proceeding, you authorise Phone Pay to debit your bank account via UPI
+          Demo only. Your selected bank account is not charged.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View, Text, StyleSheet, TextInput, TouchableOpacity,
   KeyboardAvoidingView, Platform, ScrollView, Alert, ActivityIndicator,
 } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/colors";
@@ -50,10 +50,22 @@ export default function SendMoneyScreen() {
   );
   const [searching, setSearching] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [sourceAccounts, setSourceAccounts] = useState<any[]>([]);
   const [step, setStep] = useState<"find" | "pay">(
     prefillUpi && prefillName ? "pay" : "find"
   );
   const inputRef = useRef<TextInput>(null);
+  const sourceAccount = sourceAccounts.find((account) => account.isDefault) || sourceAccounts[0] || null;
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    if (step === "pay") {
+      api.bank.getAccounts()
+        .then((accounts) => { if (active) setSourceAccounts(accounts); })
+        .catch(() => { if (active) setSourceAccounts([]); });
+    }
+    return () => { active = false; };
+  }, [step]));
 
   // Auto-search when prefill has no name (from QR scan with only UPI ID)
   useEffect(() => {
@@ -153,8 +165,11 @@ export default function SendMoneyScreen() {
     try {
       const result = await api.payments.send({
         recipientUpiId: recipient.upiId,
+        recipientPhone: recipient.phone,
+        recipientName: recipient.name,
         amount: amountNum,
         note: note.trim() || undefined,
+        paymentSource: sourceAccount ? `bank:${sourceAccount.id}` : "wallet",
       });
       await refreshBalance();
 
@@ -165,6 +180,8 @@ export default function SendMoneyScreen() {
           amount: amountNum.toString(),
           recipientName: recipient.name || recipient.phone || recipient.upiId,
           recipientUpi: recipient.upiId,
+          sourceBankName: sourceAccount?.bankName || "Phone Pay Wallet",
+          sourceAccountLast4: sourceAccount?.accountLast4 || sourceAccount?.accountNumber?.slice(-4) || "",
           transactionId: result.transactionId || "",
           note: note.trim(),
         },
@@ -354,6 +371,26 @@ export default function SendMoneyScreen() {
               </Text>
             </View>
 
+            <View style={styles.sourceCard}>
+              <View style={styles.sourceIcon}>
+                <Ionicons name={sourceAccount ? "business" : "wallet"} size={20} color={Colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sourceTitle}>Receipt bank account</Text>
+                <Text style={styles.sourceSubtitle}>
+                  {sourceAccount
+                    ? `${sourceAccount.bankName} ····${sourceAccount.accountLast4 || sourceAccount.accountNumber.slice(-4)}`
+                    : "Phone Pay Wallet · No bank account linked"}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => router.push("/bank-accounts")}>
+                <Text style={styles.sourceAction}>{sourceAccount ? "Change" : "Add"}</Text>
+              </TouchableOpacity>
+              <Text style={styles.sourceFootnote}>
+                Demo payments use wallet balance; this account is shown on the receipt.
+              </Text>
+            </View>
+
             {/* Quick amounts */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={styles.chips}>
@@ -502,6 +539,17 @@ const styles = StyleSheet.create({
 
   balRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   balTxt: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#888" },
+
+  sourceCard: {
+    flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10,
+    backgroundColor: "white", borderRadius: 14, padding: 12,
+    borderWidth: 1, borderColor: "#E8E8E8",
+  },
+  sourceIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#F3EEF9", alignItems: "center", justifyContent: "center" },
+  sourceTitle: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#333" },
+  sourceSubtitle: { fontSize: 12, fontFamily: "Inter_400Regular", color: "#666", marginTop: 2 },
+  sourceAction: { color: Colors.primary, fontSize: 13, fontFamily: "Inter_600SemiBold", paddingHorizontal: 4 },
+  sourceFootnote: { width: "100%", color: "#999", fontSize: 10, fontFamily: "Inter_400Regular", marginTop: -2 },
 
   chips: { flexDirection: "row", gap: 8, paddingVertical: 4 },
   chip: {
